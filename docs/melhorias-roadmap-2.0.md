@@ -1,0 +1,9 @@
+- Novas classes especializadas cada um vidas diferentes danos, velocidade + menu para selecionar
+  - Guerreiro (pode usar lanca, espada, machados)
+  - Arqueiro
+  - Bardo
+  - Mago
+  - Samurai
+  - Bandoleiro
+- Lojas de upgrades no menu para progressao (moeda = kills no jogo)
+   - upgrades de vida, dano, def, ganhar mais xp, ganhar mais kills

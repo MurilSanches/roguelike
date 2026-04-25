@@ -1,0 +1,27 @@
+import * as Phaser from "phaser";
+import { BootScene } from "../scenes/BootScene";
+import { CreditsScene } from "../scenes/CreditsScene";
+import { GameOverScene } from "../scenes/GameOverScene";
+import { GameScene } from "../scenes/GameScene";
+import { HighScoresScene } from "../scenes/HighScoresScene";
+import { OptionsScene } from "../scenes/OptionsScene";
+import { TitleScene } from "../scenes/TitleScene";
+
+export const GAME_WIDTH = 800;
+export const GAME_HEIGHT = 600;
+export const TILE_SIZE = 32;
+
+export const phaserConfig: Phaser.Types.Core.GameConfig = {
+  type: Phaser.AUTO,
+  width: GAME_WIDTH,
+  height: GAME_HEIGHT,
+  backgroundColor: "#0a0a0a",
+  scene: [BootScene, TitleScene, GameScene, GameOverScene, HighScoresScene, OptionsScene, CreditsScene],
+  pixelArt: true,
+  roundPixels: true,
+  parent: "app",
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.NO_CENTER,
+  },
+};

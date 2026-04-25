@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//d//**)",
+      "Read(//c/Users/muril/**)",
+      "Bash(npm --version)",
+      "Bash(npm create *)",
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:5173/)",
+      "Bash(curl -s -o /dev/null -w \"main.ts HTTP %{http_code}\\\\n\" http://localhost:5173/src/main.ts)",
+      "Bash(curl -s http://localhost:5173/src/main.ts)",
+      "Bash(curl -s http://localhost:5173/src/core/Game.ts)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5174/)",
+      "Bash(curl -s http://localhost:5174/src/main.ts)",
+      "WebFetch(domain:github.com)",
+      "Bash(npm list *)",
+      "Bash(node *)",
+      "Bash(mv src/entities/Item.test.ts         src/tests/entities/)",
+      "Bash(mv src/entities/loot.test.ts         src/tests/entities/)",
+      "Bash(mv src/entities/Player.test.ts       src/tests/entities/)",
+      "Bash(mv src/entities/PlayerProgress.test.ts src/tests/entities/)",
+      "Bash(mv src/entities/spawnBoss.test.ts    src/tests/entities/)",
+      "Bash(grep -v \"^$\")"
+    ]
+  }
+}

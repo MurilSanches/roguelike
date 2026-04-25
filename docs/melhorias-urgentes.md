@@ -1,0 +1,13 @@
+- Diferencias melhor caixas de inimigos tudo tem o formato quadrado itens podem ser redondo
+- melhora no ataque do personagem quero que faca um corte insta no bloco da frente (ao inves de encostar e dar dano de colisao, apenas o player deve tomar dano de colisao)
+- jogo de pausar ao entrar na loja, ao usar a fonte e ao acessar o inventario e no mapa
+- salas especiais n devem ter inimigos, deve ser uma sala padrao com interior sendo padrao 6x6 ou 4x4 
+- A fonte ao inves de ser apenas um bloco deve ser um lago 4x4
+- itens piores n podem ser substituidos por itens melhores, 
+- salas com mobs n precisam ter chance de spawn rate de itens apenas de caixas, tochas, muro e armadilhas
+- sala especifica para tesouro (com item para dar mais dano)
+- aumentar a vida dos inimigos em geral (balanceamento)
+- a tocha deve iluminar de longe ela n ta iluminando em volta
+- Os inimigos estao maiores mas n estao centralizados estao sempre caindo para a direita e para baixo quero centralizalos
+- Minimapa no jogo normal para guiar melhor o jogador
+- Inimigos andam normalmente (sem ver o jogador), ficam patrulhando a sala juntos um atras do outro ou algo assim

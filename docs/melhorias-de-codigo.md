@@ -1,0 +1,5 @@
+- Reduzir o numero de magic numbers, tem muitos lugares tem numeros de (hex, cores, valores, numeros, quero isso sejaa melhorado em praticamente todos osarquivos tem isso)
+- Organizacao de pastas?
+- Sugestoes que vc encontrou?
+- Criar pasta de test para deixar apenas la os testes assim ficando melhor a organização dos codigos
+- Analisar reusabilidade do codigo para ver se tem algo a melhorar
