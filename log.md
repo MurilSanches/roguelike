@@ -6,6 +6,336 @@
 
 ---
 
+## [2026-04-29] ingest | Sistema de sprites reais — inimigos e itens
+
+- **Arquitetura registry**: `src/config/texKeys.ts` (TEX extraído do BootScene), `src/config/spriteRegistry.ts` (mapeamento central `TEX.key → SpriteDef`)
+- **SpriteDef discriminated union**: `strip` (animation strip 16×16, escala 2×), `icon` (RPG Maker IconSet 32×32), `tile` (programático quadrado), `circle` (programático círculo)
+- **BootScene refatorado**: `preload()` genérico carrega strips com prefixo `_strip_` (evita colisão de chave com `saveTexture`); `create()` loop sobre registry via switch
+- **Helpers**: `makeSpriteTex` (origin 0,0 + setDisplaySize + rt.draw), `makeIconTex` (frame do IconSet)
+- **11 inimigos mapeados para sprites reais**:
+  - Undead: skeleton→Decrepit Bones, archer→Brittle Archer, ghost→Ghastly Eye, skeleton_triple→Bound Cadaver, skeleton_reaper→Grave Revenant, lich→Warp Skull, necromancer→Mutilated Stumbler
+  - Demon: goblin→Grinning Gremlin, orc→Foul Gouger, troll→Antlered Rascal, dragon→Depraved Blackguard
+- **8 itens mapeados para RPG Maker IconSet**: potion→0, helmet→3, chain→4, leather→7, sword→153, artifact_atk→160, artifact_def→161, artifact_hp→162
+- **Bug fix**: loader key `_strip_{texKey}` separado da texKey final evita conflito no TextureManager
+- Arquivos: `src/config/texKeys.ts` (novo), `src/config/spriteRegistry.ts` (novo), `src/scenes/BootScene.ts`, `src/scenes/texMaps.ts`, `src/scenes/GameScene.ts`, `src/scenes/EnemyAI.ts`, `src/scenes/EffectsSystem.ts`, `src/scenes/FloorBuilder.ts`
+- 319 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-29] ingest | Fase 15.A — 5 novos inimigos (archer, ghost, skeleton_triple, skeleton_reaper, necromancer)
+
+- **Goblin Arqueiro (archer)**: ranged, depth 2–4, rangedRange=5, hp=8, atk=3; drops flechas/poções; label "arqueiro"
+- **Fantasma (ghost)**: ignora paredes (`ignoresWalls=true`), usa `floor.inBounds` para movimento, movimento diagonal direto via `decideGhost`; depth 4–8; hp=10, atk=3
+- **Esqueleto Triplo (skeleton_triple)**: ranged, 3 projéteis em leque (central + 2 perpendiculares); depth 6–8; hp=14, atk=2
+- **Ceifador (skeleton_reaper)**: ataque de foice diagonal telegrafado — `buildScytheTiles` gera diagonal + 2 hooks ortogonais; action `"scythe"` adicionada a `PendingAttack.kind` e `Action`; depth 7–9; hp=16, atk=5
+- **Necromante (necromancer)**: revive cadáveres de goblin/orc/troll/archer num raio de `sightRange`; action `"revive"` carrega `enemyKind`; cooldown `NECROMANCER_SPECIAL_COOLDOWN=4`; depth 8+; hp=18, atk=3
+- **Corpse tracking**: `GameScene.corpses[]` registra mortos revivíveis; `CombatManager.killEnemy` empurra para a lista via `REVIVABLE = new Set(["goblin","orc","troll","archer"])`; `EnemyAI.nearbyCorpse` busca o mais próximo livre/walkable; `EnemyAI.resolveRevive` remove da lista e spawna GO com fade-in
+- **configsForDepth graduado**: 5 faixas de profundidade substituindo pool acumulado (evita inimigos fracos em andares altos)
+- Arquivos: `src/entities/Enemy.ts`, `src/entities/loot.ts`, `src/entities/spawnEnemies.ts`, `src/core/Action.ts`, `src/systems/AISystem.ts`, `src/scenes/EnemyAI.ts`, `src/scenes/CombatManager.ts`, `src/scenes/GameScene.ts`, `src/scenes/GameTypes.ts`, `src/scenes/texMaps.ts`, `src/scenes/BootScene.ts`, `src/config/colors.ts`, `src/config/gameConstants.ts`
+- 14 novos testes em `AISystem.test.ts` (decideGhost ×4, decideReaper ×5, decideNecromancer ×5)
+- 319 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-29] ingest | Perf — FPS counter + otimizações de render
+
+- **FPS counter**: `fpsText` adicionado em `GameHUD`, atualizado a cada 20 frames (~3x/s) para evitar churn de string. Posicionado canto inferior direito. `scene.game.loop.actualFps` via Phaser loop.
+- **FogRenderer dirty tracking**: `prevColor: Uint32Array` + `prevAlpha: Uint8Array` rastreiam estado anterior por tile. `setFillStyle` só chamado quando cor ou alpha muda. Em frame estático = 0 chamadas vs 2160 anteriores. Redução ~90% no steady state.
+- **FogRenderer torchLight**: substituído `Map<string,number>` por `Float32Array` (tamanho `WORLD_W × WORLD_H`). Evita alocação de Map + string keys a cada frame. Sentinela `-1` para "sem tocha".
+- **Minimap throttle**: `drawMiniMap` agora chamado 1x a cada 4 frames (~15fps) via contador `minimapFrame`. Antes: full clear+redraw em 60fps desnecessário.
+- **HUD hex indicator**: `playerHexTurns` adicionado em `HUDState`; exibe `HEX:N` no `depthText` quando controles invertidos.
+- `src/scenes/FogRenderer.ts`, `src/scenes/GameHUD.ts`, `src/scenes/GameScene.ts`
+- 305 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-29] ingest | 13.X.7 — Habilidades de boss incompletas (5 itens)
+
+- **Dragon phase invulnerabilidade**: `invulnerableFor: number = 0` em `Enemy`; setado para `DRAGON_PHASE2_INVULN_S = 2.0s` na transição fase 1→2; decrementado por `dt` no tick; `CombatManager.performAttack` aborta silenciosamente se `defender.invulnerableFor > 0`
+- **Dragon cone breath (90°)**: `buildBreathConeTiles` computa 3 linhas Bresenham — central + 45° CW + 45° CCW usando rotação de direção octil; handler `"breath"` em `EnemyAI` agora usa o cone
+- **Dragon tail sweep**: nova action `{kind:"tail_sweep", target}` em `Action.ts`; `decideDragon` retorna tail_sweep quando player adjacente + fase 2 + cooldown 0; `buildTailSweepTiles` atinge 3 tiles perpendicularmente em cada lado; duração `DRAGON_TAIL_TELEGRAPH_S = 0.65s`
+- **Lich bone barrier**: `PropKind` ganha `"bone_wall"`; `Prop` ganha campo `ttl?: number`; `decideLich` fase 1 retorna `{kind:"bone_barrier"}` quando `nearbyFree == null` (substitui spread fallback); `EnemyAI.resolveBoneBarrier` spawn up to 3 bone_walls nos 4 tiles ortogonais ao player com `BONE_WALL_TTL_S = 4s`; `propBlocksAt` inclui bone_wall; `PropsSystem.tickBoneWalls(dt)` chamado do final de `EnemyAI.tick()`
+- **Lich hex (inversão de controles)**: nova action `{kind:"hex"}`; `decideLich` fase 2 retorna hex quando `dist <= 3 && LOS` (antes de curse); `BuffSystem.hexTurns` decrementado por `advanceHexTurn()` em `finishPlayerTurn`; `resolvePlayerAction` inverte `dx/dy` quando `buff.hexTurns > 0`
+- Textura `TEX.BONE_WALL` adicionada em `BootScene`; entrada em `PROP_TEX_MAP`; cores `BONE_WALL_FILL/BORDER` em `colors.ts`
+- Constantes: `DRAGON_PHASE2_INVULN_S`, `DRAGON_TAIL_TELEGRAPH_S`, `BONE_WALL_TTL_S`, `LICH_HEX_TURNS`
+- 6 novos testes em `AISystem.test.ts` — 305 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-29] ingest | 13.9 — Sala de artefato dedicada
+
+- **13.9 Sala exclusiva de artefato**: `artifactRoomIdx` adicionado ao `FloorBuilder` — sala separada (mínimo 4×4) sorteada quando `depth >= 5` e há salas suficientes (>7 salas no andar)
+- 1 artefato garantido no centro da sala; sala entra nos `skipRooms` (sem inimigos) e `propsSkip` (sem tochas/caixas/armadilhas)
+- Removida spawn de artefato de dentro de `spawnTreasureItems` — sala de tesouro agora tem apenas equipamentos e poções
+- `src/scenes/FloorBuilder.ts`
+- 299 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-29] ingest | 11.4 — Ranged AI mira posição anterior do player
+
+- **11.4 Janela de desvio**: `AIContext` ganha campo opcional `playerPrev: Vec2`; ranged AI (skeleton, lich) mira `playerPrev` quando disponível — player pode esquivar se mover antes do projétil chegar
+- LOS e verificação de distância continuam usando posição atual do player; apenas o alvo do tiro usa posição anterior
+- `EnemyAI.ts` passa `ctx.player.prevGridPos` como `playerPrev` no `baseCtx`
+- Sem `playerPrev` (testes): fallback para posição atual — zero regressão
+- `src/systems/AISystem.ts`, `src/scenes/EnemyAI.ts`
+- 2 novos testes em `AISystem.test.ts` — 299 passando, zero erros de typecheck
+
+---
+
+## [2026-04-29] ingest | 13.X.9 — Movimento sub-tile (velocidade variável por tipo)
+
+- **13.X.9 Velocidade visual por inimigo**: cada tipo tem `moveSpeed` próprio no `EnemyConfig` — Goblin 14, Skeleton 11, Orc 8, Lich 7, Troll 4, Dragão 5. Lerp usa a velocidade por instância em vez de constante global
+- **Colisão em trânsito**: `Entity` ganha `prevGridPos` e `inTransit`; `commitMove` salva posição anterior e seta flag; flag limpa quando `renderPos` chega a menos de 0.05 tile do destino
+- `actorAt` em `GameScene` checa `prevGridPos` de entidades em trânsito — inimigo bloqueia tanto o tile de origem quanto o de destino durante a animação
+- Sem mudança na lógica de combate ou pathfinding — `gridPos` continua sendo a verdade lógica
+- `src/entities/Entity.ts`, `src/entities/Actor.ts`, `src/entities/Enemy.ts`, `src/entities/Player.ts`, `src/scenes/GameScene.ts`
+- 297 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-28] manutencao | Refactoring GameScene — extração PropsSystem
+
+### Contexto
+GameScene.ts reduzido de 982 → 830 linhas por extração do cluster de props/shop/fountain.
+
+### Sistema extraído
+- **`src/scenes/PropsSystem.ts`** (196 linhas) — `propAt`, `propBlocksAt`, `destroyBox`, `checkTrapTrigger`, `checkSpecialProps`, `handleFountain`, `handleShop`, `useFountainHeal`, `useFountainBuff`, `closeFountain`, `grantShopPurchase`
+- Contexto injetado via `PropsSystemContext`: player, progress, log, sounds, props, propGOs, shopItems, lootRng, overlay, buff, spawnParticles (lazy), shakeCamera, scheduleGameOver, spawnLootDrop, keys H/B/Esc/1/2/3
+- `fountainMode` e `shopMode` como campos públicos (lidos por `anyOverlayOpen` e update loop de GameScene)
+- `shopItems` passado por referência — mutações via `splice` refletem imediatamente
+- Campos removidos de GameScene: `fountainMode`, `pendingFountain`, `shopMode`, `shopItems`
+- Import removido de GameScene: `ShopItem`, `BUFF_SECONDS`, `TRAP_DAMAGE`, `PropKind`, `buildShopLines`
+
+### Resultado
+- 297 testes passando, zero erros de typecheck
+
+---
+
+## [2026-04-28] manutencao | Refactoring GameScene — extração CombatManager
+
+### Contexto
+GameScene.ts reduzido de 1087 → 982 linhas por extração de lógica de combate.
+
+### Sistema extraído
+- **`src/scenes/CombatManager.ts`** (180 linhas) — `performAttack`, `killEnemy`, `spawnLootDrop`, `applyEnemyCrit`, `applyTempShield`, `logAttack`
+- Contexto injetado via `CombatManagerContext`: player, progress, enemies, log, sounds, lootRng, depth, entityLayer, enemyGOs, itemGOs, playerGO, buff, addItem (callback), spawnParticles (lazy closure), revealExit (lazy closure)
+- Callers `destroyBox`, `checkArena`, `grantShopPurchase` redirecionados para `this.combat.spawnLootDrop`
+
+### Resultado
+- 297 testes passando, zero erros de typecheck
+- GameScene.ts: 1087 → 982 linhas (−105)
+
+---
+
+## [2026-04-28] manutencao | Refactoring GameScene — extração BuffSystem
+
+### Contexto
+GameScene.ts reduzido de 1212 → 1087 linhas por extração de estado e lógica de buffs/poções.
+
+### Sistema extraído
+- **`src/scenes/BuffSystem.ts`** (139 linhas) — 6 campos de estado (`buffTurns`, `defBuffTurns`, `slowTurns`, `agilityTurns`, `tempHp`, `rollCooldownTurns`), getters `rollCooldownBase` e `actionCooldown`, todos os métodos `tryUse*Potion`, `absorbTempHp`, `applyAtkBuff`, `applyCurse`, `tick`, `advanceSlowTurn`, `advanceAgilityTurn`
+
+### Resultado
+- 297 testes passando, zero erros de typecheck
+- GameScene.ts: 1212 → 1087 linhas (−125)
+
+---
+
+## [2026-04-28] manutencao | Refactoring GameScene — extração de sistemas (BowSystem, EnemyAI, EffectsSystem)
+
+### Contexto
+GameScene.ts reduzido de 2345 → 1212 linhas por extração de responsabilidades em sistemas dedicados.
+
+### Sistemas extraídos
+- **`src/systems/EnemyAI.ts`** (435 linhas) — tick loop de inimigos + decisões de AI
+- **`src/systems/EffectsSystem.ts`** (305 linhas) — pending attacks, projéteis, burning tiles
+- **`src/systems/BowSystem.ts`** (257 linhas) — toda lógica de arco/mira
+- **`src/scenes/MapRenderer.ts`** (97 linhas) — desenho do mapa e minimapa
+- **`src/systems/GameTypes.ts`** (31 linhas) — interfaces compartilhadas
+
+### Estado
+- 297 testes passando, zero erros de typecheck
+- GameScene.ts em 1212 linhas — próximo candidato: métodos de buff/poção (~200 linhas) ou helpers de combate
+
+
+## [2026-04-28] manutencao | Fase 4 refatoracao GameScene - EnemyAI, EffectsSystem, BowSystem
+
+- **EnemyAI.ts** (`src/scenes/EnemyAI.ts`, 435 linhas): todo o loop `tickEnemies` + logica de IA (decideGoblin/Lich/Dragon wrappers, resolvers, telegraph) extraido. Contexto via `EnemyAIContext` com callbacks.
+- **EffectsSystem.ts** (`src/scenes/EffectsSystem.ts`, 305 linhas): owns `pendingAttacks`, `projectiles`, `burningTiles`. Gerencia particles, slash, telegraph overlay, burning tiles. Arrays `readonly` - previne reassign mas permite push/splice.
+- **BowSystem.ts** (`src/scenes/BowSystem.ts`, 257 linhas): aim mode, cursor, overlay, fire, consumeArrow, cycleArrow/WeaponMode, tickArtifactQuiver, findRangedTarget, performPlayerRangedAttack, poison, fireArrowSplash. Bug corrigido: `clearInput` via callback em vez de `player.clearInput?.()`.
+- **GameTypes.ts** (`src/scenes/GameTypes.ts`, 31 linhas): interfaces compartilhadas `PendingAttack`, `Projectile`, `BurningTile`.
+- **MapRenderer.ts** (`src/scenes/MapRenderer.ts`, 97 linhas): funcoes livres `drawMapOverlay`, `drawMiniMap`.
+- GameScene.ts: 2345 → 1212 linhas (-1133 linhas nesta fase, -1451 total desde fase 1)
+- Imports removidos: `WeaponMode`, `rangedAtkBonus`, `weaponAtkBonus`, `BOW_RANGE`, `ARROW_FIRE_SPLASH`, `ARROW_POISON_DMG/TURNS`, `hasLineOfSight`, `manhattan`, `bresenhamLine`
+- Typecheck passando; 297 testes passando
+
+## [2026-04-26] manutencao | Fase 3 refatoracao GameScene - EquipSystem e FogRenderer
+
+- **EquipSystem.ts**: `tryEquipMelee/Ranged/Armor/Helmet/Boots` + `equipMelee/Ranged/Armor/Helmet/Boots` extraidos de GameScene para `src/systems/EquipSystem.ts`. Interface `EquipContext { equipped, stats, log }`. Zero Phaser, totalmente testavel.
+- **FogRenderer.ts**: `recomputeFov` encapsulado em `src/scenes/FogRenderer.ts`. GameScene.recomputeFov vira delecao de 1 linha para o novo renderer.
+- GameScene: 10 metodos equip viram wrappers de 1 linha; metodos mortos removidos; imports limpos
+- `equipCtx` getter adicionado em GameScene para construir o contexto de equip
+- `src/systems/EquipSystem.ts`, `src/scenes/FogRenderer.ts`, `src/scenes/GameScene.ts`
+- `src/tests/systems/EquipSystem.test.ts` (17 testes)
+- GameScene.ts reduziu de 2663 para 2345 linhas (-318 linhas total, 3 fases)
+- Typecheck passando; 297 testes passando
+
+## [2026-04-26] manutencao | Fase 2 refatoracao GameScene - extracao de constantes
+
+- **gameConstants.ts**: todas as ~40 constantes numericas/string de GameScene movidas para `src/config/gameConstants.ts` (WORLD_W/H, ATTACK_TELEGRAPH_S, BUFF_ATK, BUFF_SECONDS, FURY_SECONDS, TANK_DEF/SECONDS, SHIELD_TEMP_HP, AGILITY_TURNS, BOW_RANGE, GAME_OVER_DELAY, ROLL_DISTANCE/COOLDOWN_TURNS, TORCH_LIGHT_RADIUS, ENEMY_CRIT_CHANCE/BONUS_MULT, camera, projectile, arrow, dragon, lich, AI)
+- Mapas Record puros tambem movidos: `ENEMY_COOLDOWN_S`, `ENEMY_SCALE_MAP`, `ENEMY_PARTICLE_COLOR`, `ENEMY_LABEL`
+- Permanecem em GameScene apenas mapas que dependem de `TEX.*` (camada Phaser): `ENEMY_TEX_MAP`, `ITEM_TEX_MAP`, `PROP_TEX_MAP`
+- GameScene.ts reduziu de 2663 para 2482 linhas (-181 linhas)
+- `src/config/gameConstants.ts`, `src/scenes/GameScene.ts`
+- Typecheck passando; 280 testes passando
+
+## [2026-04-26] manutencao | Fase 1 refatoracao GameScene - extracao de logica pura
+
+- **EquipmentRating.ts**: extraido `equipmentScore`, `currentEquipmentScore`, `equipmentLabel`, `currentEquipmentLabel` de GameScene para `src/systems/EquipmentRating.ts` (zero Phaser, testavel)
+- **InventoryLines.ts**: extraido `buildCompareLines`, `buildInventoryLines`, `buildShopLines` para `src/ui/InventoryLines.ts` (zero Phaser, testavel)
+- **WeaponMode**: tipo movido de GameScene para `src/entities/PlayerProgress.ts` (camada pura)
+- GameScene atualizado para importar e chamar as funcoes com parametros explicitamente passados
+- 7 metodos privados removidos de GameScene.ts (~100 linhas)
+- `src/systems/EquipmentRating.ts`, `src/ui/InventoryLines.ts`, `src/entities/PlayerProgress.ts`, `src/scenes/GameScene.ts`
+- `src/tests/systems/EquipmentRating.test.ts` (20 testes), `src/tests/ui/InventoryLines.test.ts` (17 testes)
+- Typecheck passando; 280 testes passando
+
+## [2026-04-26] ingest | Melhorias urgentes restantes - Dragao, slash e tela
+
+- **Ataque melee visual**: o ataque do player agora dispara um slash instantaneo no tile-alvo antes de aplicar dano, deixando claro que e um corte no bloco da frente
+- **Dragao fase 2 aos 66% HP**: ao cair abaixo de 66%, o Dragao reposiciona para longe e agenda tres ondas de fogo na arena: colunas alternadas, linhas alternadas e xadrez
+- **Charge do Dragao**: na fase 2, o especial em linha de visao distante vira voo rasante telegrafado em linha reta, causando dano se atravessar o player e reposicionando o boss
+- **Lich fase 2**: quando o especial esta em cooldown, o Lich tambem tenta fugir do player em vez de ficar trocando hit parado
+- **Responsividade**: canvas Phaser continua em escala FIT, agora centralizado automaticamente no viewport
+- `src/core/Action.ts`, `src/systems/AISystem.ts`, `src/scenes/GameScene.ts`, `src/config/phaserConfig.ts`, `src/tests/systems/AISystem.test.ts`
+- Typecheck passando; 243 testes passando
+
+## [2026-04-26] ingest | Fase 14 finalizada - Equipamento, arco e artefatos
+
+- **14.1 Comparacao de equipamento**: ao pisar em upgrade melhor que o atual, o jogo abre overlay com comparacao e permite equipar com Enter ou manter com Esc
+- **14.2/14.4 Arco revisado**: arco agora tem tier, bonus ranged proprio, HUD/inventario exibem bonus e modo, e [V] alterna entre auto/melee/ranged
+- **Disparo automatico**: em modo auto/ranged, mover na direcao de um inimigo visivel em linha de tiro dispara o arco sem entrar na mira manual
+- **14.7 Artefatos finais**: Forca concede +20% ATK permanente; Aprimoramento sobe o tier da arma equipada; Aljava gera flecha especial a cada 5 turnos
+- `src/entities/Item.ts`, `src/entities/PlayerProgress.ts`, `src/scenes/GameScene.ts`, `src/scenes/GameHUD.ts`, `src/tests/entities/Item.test.ts`
+- Typecheck passando; 242 testes passando
+
+## [2026-04-26] ingest | Fase 14.6 - Pocoes novas e doses P/M/G
+
+- **14.6 Pocoes novas**: adicionadas `potion_shield` e `potion_agility`, com texturas, cores, loja, drops e contadores no progresso/HUD
+- **Escudo**: concede 8 HP temporario; absorve dano de ataques, criticos, armadilhas e fogo persistente antes do HP real
+- **Agilidade**: reduz o cooldown efetivo do rolamento por 3 acoes do player, acumulando com botas e respeitando minimo de 1 turno
+- **Tanque/Furia**: tanque agora usa 5 s conforme roadmap; furia segue em 5 s; HUD/inventario exibem os novos consumiveis
+- **Tamanhos P/M/G**: pocoes no chao usam doses de 1/2/3 via `quantity`; pickups adicionam a quantidade ao estoque
+- `src/entities/Item.ts`, `src/entities/PlayerProgress.ts`, `src/entities/Shop.ts`, `src/entities/loot.ts`, `src/entities/spawnItems.ts`, `src/scenes/BootScene.ts`, `src/scenes/GameScene.ts`, `src/scenes/GameHUD.ts`, `src/config/colors.ts`, `src/tests/entities/Item.test.ts`, `src/tests/entities/shop.test.ts`, `src/tests/entities/loot.test.ts`
+- 241 testes passando
+
+## [2026-04-26] ingest | Fase 14.3 - Capacete e botas
+
+- **14.3 Novos slots de equip**: adicionados `iron_helmet` e `swift_boots` como itens equipaveis com tier, textura, loja, sala de tesouro e drops
+- **Capacete**: concede DEF por tier e reduz chance de critico inimigo; ataques inimigos agora podem critar, usando RNG deterministico da run
+- **Botas**: reduzem o cooldown efetivo do rolamento, respeitando minimo de 1 turno
+- Inventario e HUD passam a exibir capacete/botas, bonus de crit e reducao de roll
+- `src/entities/Item.ts`, `src/entities/PlayerProgress.ts`, `src/entities/Shop.ts`, `src/entities/loot.ts`, `src/scenes/BootScene.ts`, `src/scenes/GameScene.ts`, `src/scenes/GameHUD.ts`, `src/config/colors.ts`, `src/tests/entities/Item.test.ts`, `src/tests/entities/shop.test.ts`
+- 238 testes passando
+
+## [2026-04-26] ingest | Fase 14.X.C/E - Saida de boss e padroes finais do Lich
+
+- **14.X.C.6 Saida so apos boss**: em andares de boss, o tile `EXIT` deixa de existir logicamente no inicio; ao matar Lich/Dragao, o centro da arena vira `EXIT` com textura/particulas
+- **14.X.E.6 Spread do Lich**: fase 1 ganha action `"spread"` com projeteis diagonais telegrafados por 0.8 s
+- **14.X.E.7 Curse do Lich**: fase 2 ganha action `"curse"` com AOE de raio 5, dano telegrafado e lentidao no player por 3 acoes
+- **14.X.E.9 Dragao agressivo**: cooldown base do Dragao em combate reduzido para 0.6 s, mantendo o folego como parada especial
+- **14.X.B.2/B.3/B.4 confirmados**: caixas ja dropam apenas `potion_hp`, `potion_fury`, `potion_tank`; cura de `potion_hp` permanece fixa em 8 HP
+- `src/core/Action.ts`, `src/scenes/GameScene.ts`, `src/scenes/GameHUD.ts`, `src/systems/AISystem.ts`, `src/tests/systems/AISystem.test.ts`
+- 235 testes passando
+
+## [2026-04-26] ingest | Fase 14.X.B/D/E — Loja, patrulha e bosses revisados (lote 1)
+
+- **14.X.B.1 Proteção contra downgrade**: pickups de arma/armadura/arco não substituem equipamento igual ou melhor; o item é ignorado com aviso no log
+- **14.X.B.5 Estoque múltiplo na loja**: consumíveis e flechas podem aparecer em pilhas de 2–3 unidades; compra adiciona a pilha ao estoque do player
+- **14.X.D.6 Patrulha de inimigos**: inimigos comuns fora da visão/LOS do player caminham aleatoriamente dentro da própria sala
+- **14.X.E.1/E.8 HP base elevado**: Lich usa 300 HP no depth 5 e escala ×1.5 por aparição; Dragão usa 500 HP no depth 10 e escala ×1.6 por aparição
+- **14.X.E.2/E.3/E.4/E.5 Lich revisado parcial**: Lich teleporta ao entrar na fase 2, fase 1 invoca/foge do player, invocação dupla respeita limite de 10 esqueletos, fase 2 usa cooldown base 0.55 s
+- **14.X.E.10 Fogo persistente do Dragão**: tiles do breath ficam em chamas por 10 s e causam 2 dano por segundo a quem atravessar/parar no tile
+- `src/entities/Shop.ts`, `src/entities/spawnBoss.ts`, `src/scenes/GameScene.ts`, `src/systems/AISystem.ts`, `src/tests/entities/shop.test.ts`, `src/tests/entities/spawnBoss.test.ts`, `src/tests/systems/AISystem.test.ts`
+- 233 testes passando
+
+## [2026-04-26] ingest | Fase 14.X.A + 14.X.C.5 — HUD/visual e fonte pré-boss
+
+- **14.X.C.5 Sala de boss com fonte garantida**: em andares de boss, a sala conectada antes da arena vira sala de fonte garantida; ela é reservada antes do sorteio de tesouro/mercador
+- **14.X.A.1 Centralizar sprites de inimigos**: inimigos renderizam com `setOrigin(0.5)` e coordenada no centro do tile; summons também usam centro
+- **14.X.A.2 Tocha ilumina área ao redor**: raio local aumentado para 3 tiles com falloff quente no fog
+- **14.X.A.3 Minimapa permanente na HUD**: adicionado minimapa fixo no canto inferior-direito com tiles explorados/visíveis, player, inimigos visíveis e saída revelada
+- **14.X.A.4 Buffs ativos em tempo real**: buffs ATK/DEF agora decrementam por `dt` no `update()` e HUD mostra segundos com 1 casa decimal
+- **14.X.A.5 Diferenciação visual de entidades**: itens passam a usar textura circular (`makeCircleTile`); inimigos continuam com leitura quadrada
+- `src/scenes/GameScene.ts`, `src/scenes/GameHUD.ts`, `src/scenes/BootScene.ts`
+- 230 testes passando
+
+## [2026-04-26] ingest | Fase 14.X.C.2–C.4 — Fonte, barraca e loot de chão
+
+- **14.X.C.2 Fonte como lago 3×3**: sala de fonte agora gera 9 props `"fountain"` ao redor do centro; pisar em qualquer tile abre o overlay
+- Usar a fonte consome/desativa todos os tiles do lago para impedir reutilização por outro tile
+- **14.X.C.3 Comerciante em barraca 2×2**: adicionado prop decorativo `"merchant_tent"` com textura própria; interação continua no tile central do mercador
+- Salas de fonte e comerciante não recebem props aleatórios para preservar a leitura visual da estrutura especial
+- **14.X.C.4 Salas com mobs sem loot de chão**: `GameScene` não chama mais `spawnItems()` para espalhar itens em salas comuns; loot de chão fica concentrado em tesouro, arena, drops, caixas e loja
+- `src/entities/Prop.ts`, `src/config/colors.ts`, `src/scenes/BootScene.ts`, `src/scenes/GameScene.ts`
+- 230 testes passando
+
+## [2026-04-26] ingest | Fase 12.5 + 14.X.C.1 — Sala exclusiva de boss e salas especiais limpas
+
+- **12.5 Sala exclusiva de boss**: `generateDungeon({ bossRoom: true })` adiciona arena fixa 14×12 no lado direito, reservada contra sobreposição com salas comuns
+- Sala de boss tem corredor único de entrada, não recebe pilares internos e usa o centro como tile EXIT; em andares de boss o EXIT continua oculto até o boss morrer pelo fluxo já existente
+- `GameScene` ativa `bossRoom` em `depth % 5 === 0`; `spawnBoss` passa a preferir essa sala fixa por ser a maior não-entrada
+- Itens de chão não aparecem mais na sala do boss porque `spawnItems` agora recebe `skipRoomIndices`
+- **14.X.C.1 Salas especiais sem inimigos**: fonte, tesouro e mercador agora são escolhidos preferencialmente em salas 6×6+ e entram no `skipRooms` de inimigos/itens
+- `src/world/DungeonGenerator.ts`, `src/scenes/GameScene.ts`, `src/tests/world/DungeonGenerator.test.ts`, `src/tests/entities/spawnBoss.test.ts`
+- 230 testes passando
+
+## [2026-04-26] ingest | Fase 11.5 — Rolamento do player
+
+- **11.5 Rolamento [Z]**: player rola 2 tiles na direção atual/última direção válida
+- Rolamento atravessa inimigos no primeiro tile, mas não atravessa paredes nem caixas; também não termina em tile ocupado por inimigo
+- Cooldown de 3 turnos com feedback no log e contador na HUD
+- Movimento por rolamento reutiliza o fluxo normal de turno: cooldown do player, decremento de buffs, FOV, pickup, props especiais, arena e saída
+- `src/systems/RollSystem.ts` — regra pura para calcular destino do rolamento
+- `src/tests/systems/RollSystem.test.ts` — 5 testes cobrindo distância, paredes, inimigos/landing e bloqueio por caixa
+- Ajustes de typecheck: `BootScene` remove opção Phaser obsoleta `add`; partículas agora aplicam depth via `setDepth`
+- 226 testes passando
+
+## [2026-04-25] ingest | Fase 14.X — Balanceamento e melhorias urgentes (lote 1)
+
+- **14.X.D.5 Pausa total nos overlays**: `tickEnemies`, `tickPendingAttacks` e `tickProjectiles` param enquanto inventário, mapa, fonte ou loja estão abertos — getter `anyOverlayOpen` centraliza a guarda
+- **14.X.D.2 Cooldown inicial menor**: inimigos agem em 0.1–0.3 s ao aparecer (antes: até 1 ciclo completo staggered)
+- **14.X.D.4 HP base aumentado**: goblin 6→10, orc 14→20, troll 20→30, skeleton 8→12
+- **14.X.D.3 Scaling HP/ATK por andar**: +10% HP e +5% ATK a cada 3 andares via `scaleConfig()` em `spawnEnemies.ts`
+- **14.X.D.1 Bump sem contra-ataque imediato**: ao atacar inimigo por colisão, cooldown do inimigo é resetado para o ciclo completo — elimina retaliação imediata no mesmo frame
+- **14.X.B.2/3 Caixas só dropam poções**: pool ajustado para `[potion_hp (×3), potion_fury, potion_tank]`
+- **14.X.C.6 Saída revelada ao matar boss**: em andares de boss o tile EXIT aparece como FLOOR; ao matar boss (`killEnemy`), `revealExit()` troca a textura para EXIT e spawna partículas douradas
+- `src/entities/Enemy.ts` — HP base ajustado
+- `src/entities/spawnEnemies.ts` — `scaleConfig()` adicionada
+- `src/scenes/GameScene.ts` — `anyOverlayOpen`, cooldown inicial, destroyBox pool, bump cooldown reset, `exitGO`, `exitRevealed`, `revealExit()`
+- 221 testes passando
+
+## [2026-04-25] ingest | Fase 14.5 — Flechas especiais (fogo e veneno)
+
+- **Flecha de fogo**: splash 3 dano fixo nos 4 tiles cardeais do alvo (ignora defesa); tecla [X] cicla tipo
+- **Flecha venenosa**: aplica `poisonTurns=4` / `poisonDmg=2` ao inimigo; ticks no próprio timer do inimigo; morte por veneno concede XP/ouro normalmente
+- **Extração `killEnemy()`**: lógica de morte (XP, ouro, level up, loot, partículas, fadeout) extraída de `performAttack` para método reutilizável; usado também pelo tick de veneno
+- **`consumeArrow()`**: helper que consome o tipo selecionado com fallback automático para "normal" quando estoque acaba
+- **`cycleArrow()`**: tecla [X] cicla normal → fogo → veneno → normal com feedback no log
+- Flechas encontradas: drops de skeleton (30%), loot garantido de lich (`arrow_poison`) e dragon (`arrow_fire`); 3 unidades por pickup
+- Shop inclui `arrow_fire` e `arrow_poison` a 10 de ouro cada
+- `src/entities/Item.ts` — `ItemKind` + `ITEM_DISPLAY_NAMES` atualizados
+- `src/entities/Enemy.ts` — campos `poisonTurns`, `poisonDmg` adicionados
+- `src/entities/PlayerProgress.ts` — campos `arrowsFire`, `arrowsPoison` adicionados
+- `src/entities/Shop.ts` — preços ajustados (+50%), arrows no pool
+- `src/entities/loot.ts` — arrows em skeleton/lich/dragon
+- `src/scenes/BootScene.ts` — TEX.ARROW_FIRE, TEX.ARROW_POISON
+- `src/scenes/GameHUD.ts` — `selectedArrow` em HUDState, display de tipo/contagem no bowText
+- `src/scenes/GameScene.ts` — `selectedArrow`, `keyX`, `consumeArrow`, `cycleArrow`, `fireArrowSplash`, `applyPoison`, poison tick em `tickEnemies`
+- `docs/roadmap-futuro.md` — Fase 14.X adicionada (29 melhorias urgentes em 5 subsecções)
+- 221 testes passando (0 novos, 0 quebrados)
+
 ## [2026-04-25] manutencao | Refactoring GameScene + Fase 14 (Inventário e Itens)
 
 ### Refactoring (pre-Fase 14)

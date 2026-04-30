@@ -1,34 +1,13 @@
 import * as Phaser from "phaser";
-import { COLOR } from "../config/colors";
 import { FONT_FAMILY } from "../config/ui";
 import { TILE_SIZE } from "../config/phaserConfig";
+import { TEX } from "../config/texKeys";
+import { SPRITE_REGISTRY, ICONSET_URL } from "../config/spriteRegistry";
 
-export const TEX = {
-  WALL:     "tile_wall",
-  FLOOR:    "tile_floor",
-  EXIT:     "tile_exit",
-  PLAYER:   "entity_player",
-  GOBLIN:   "entity_goblin",
-  ORC:      "entity_orc",
-  TROLL:    "entity_troll",
-  SKELETON: "entity_skeleton",
-  POTION:   "item_potion",
-  BOW:      "item_bow",
-  DAGGER:   "item_dagger",
-  SWORD:    "item_sword",
-  LEATHER:  "item_leather",
-  CHAIN:    "item_chain",
-  LICH:         "entity_lich",
-  DRAGON:       "entity_dragon",
-  POTION_FURY:  "item_potion_fury",
-  POTION_TANK:  "item_potion_tank",
-  PARTICLE:     "particle_dot",
-  BOX:      "prop_box",
-  TRAP:     "prop_trap",
-  TORCH:    "prop_torch",
-  FOUNTAIN: "prop_fountain",
-  MERCHANT: "prop_merchant",
-} as const;
+// Re-export TEX so existing callers don't break during gradual migration
+export { TEX } from "../config/texKeys";
+
+// ── Programmatic tile helpers ──────────────────────────────────────────────
 
 const makeTile = (
   scene: Phaser.Scene,
@@ -38,7 +17,6 @@ const makeTile = (
   label?: string,
 ): void => {
   const rt = scene.add.renderTexture(0, 0, TILE_SIZE, TILE_SIZE);
-
   const g = scene.add.graphics();
   g.fillStyle(fill);
   g.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
@@ -49,7 +27,7 @@ const makeTile = (
   rt.draw(g, 0, 0);
   g.destroy();
 
-  if (label) {
+  if (label !== undefined) {
     const text = scene.add.text(TILE_SIZE / 2, TILE_SIZE / 2, label, {
       fontSize: `${Math.floor(TILE_SIZE * 0.6)}px`,
       fontFamily: FONT_FAMILY,
@@ -63,37 +41,116 @@ const makeTile = (
   rt.destroy();
 };
 
+const makeCircleTile = (
+  scene: Phaser.Scene,
+  key: string,
+  fill: number,
+  border: number,
+  label: string,
+): void => {
+  const rt = scene.add.renderTexture(0, 0, TILE_SIZE, TILE_SIZE);
+  const g = scene.add.graphics();
+  const c = TILE_SIZE / 2;
+  g.fillStyle(fill);
+  g.fillCircle(c, c, TILE_SIZE * 0.38);
+  g.lineStyle(2, border, 0.9);
+  g.strokeCircle(c, c, TILE_SIZE * 0.40);
+  rt.draw(g, 0, 0);
+  g.destroy();
+
+  const text = scene.add.text(c, c, label, {
+    fontSize: `${Math.floor(TILE_SIZE * 0.52)}px`,
+    fontFamily: FONT_FAMILY,
+    color: "#ffffff",
+  }).setOrigin(0.5, 0.5);
+  rt.draw(text, c, c);
+  text.destroy();
+
+  rt.saveTexture(key);
+  rt.destroy();
+};
+
+// ── Sprite-based tile helpers ──────────────────────────────────────────────
+
+/** Bakes frame 0 of a 16×16 animation strip into a 32×32 named texture. */
+const makeSpriteTex = (
+  scene: Phaser.Scene,
+  texKey: string,
+  loaderKey: string,
+  frame = 0,
+): void => {
+  const rt = scene.add.renderTexture(0, 0, TILE_SIZE, TILE_SIZE);
+  // Origin (0,0) + position (0,0) + setDisplaySize → fills RT from top-left
+  const img = scene.add.image(0, 0, loaderKey, frame)
+    .setOrigin(0, 0)
+    .setDisplaySize(TILE_SIZE, TILE_SIZE);
+  rt.draw(img, 0, 0);
+  img.destroy();
+  rt.saveTexture(texKey);
+  rt.destroy();
+};
+
+/** Bakes one 32×32 frame from the RPG Maker IconSet into a named texture. */
+const makeIconTex = (
+  scene: Phaser.Scene,
+  texKey: string,
+  iconIndex: number,
+): void => {
+  const rt = scene.add.renderTexture(0, 0, TILE_SIZE, TILE_SIZE);
+  const img = scene.add.image(0, 0, "_iconset_", iconIndex)
+    .setOrigin(0, 0);
+  rt.draw(img, 0, 0);
+  img.destroy();
+  rt.saveTexture(texKey);
+  rt.destroy();
+};
+
+// ── Scene ──────────────────────────────────────────────────────────────────
+
 export class BootScene extends Phaser.Scene {
   constructor() {
     super({ key: "BootScene" });
   }
 
-  create(): void {
-    makeTile(this, TEX.WALL,     COLOR.TILE_WALL_FILL,  COLOR.TILE_WALL_BORDER);
-    makeTile(this, TEX.FLOOR,    COLOR.TILE_FLOOR_FILL, COLOR.TILE_FLOOR_BORDER);
-    makeTile(this, TEX.EXIT,     COLOR.TILE_EXIT_FILL,  COLOR.LICH_BORDER, ">");
-    makeTile(this, TEX.PLAYER,   COLOR.PLAYER_FILL,     COLOR.PLAYER_BORDER,  "@");
-    makeTile(this, TEX.GOBLIN,   COLOR.GOBLIN_FILL,     COLOR.GOBLIN_BORDER,  "g");
-    makeTile(this, TEX.ORC,      COLOR.ORC_FILL,        COLOR.ORC_BORDER,     "o");
-    makeTile(this, TEX.TROLL,    COLOR.TROLL_FILL,      COLOR.TROLL_BORDER,   "T");
-    makeTile(this, TEX.SKELETON, COLOR.SKELETON_FILL,   COLOR.SKELETON_BORDER,"s");
-    makeTile(this, TEX.POTION,   COLOR.POTION_FILL,     COLOR.POTION_BORDER,  "!");
-    makeTile(this, TEX.BOW,      COLOR.BOW_FILL,        COLOR.BOW_BORDER,     ")");
-    makeTile(this, TEX.DAGGER,   COLOR.DAGGER_FILL,     COLOR.DAGGER_BORDER,  "-");
-    makeTile(this, TEX.SWORD,    COLOR.SWORD_FILL,      COLOR.SWORD_BORDER,   "/");
-    makeTile(this, TEX.LEATHER,  COLOR.LEATHER_FILL,    COLOR.LEATHER_BORDER, "]");
-    makeTile(this, TEX.CHAIN,    COLOR.CHAIN_FILL,      COLOR.CHAIN_BORDER,   "[");
-    makeTile(this, TEX.LICH,         COLOR.LICH_FILL,          COLOR.LICH_BORDER,        "L");
-    makeTile(this, TEX.DRAGON,       COLOR.DRAGON_FILL,        COLOR.DRAGON_BORDER,      "D");
-    makeTile(this, TEX.POTION_FURY,  COLOR.POTION_FURY_FILL,   COLOR.POTION_FURY_BORDER, "!");
-    makeTile(this, TEX.POTION_TANK,  COLOR.POTION_TANK_FILL,   COLOR.POTION_TANK_BORDER, "!");
-    makeTile(this, TEX.BOX,      COLOR.BOX_FILL,        COLOR.BOX_BORDER,     "#");
-    makeTile(this, TEX.TRAP,     COLOR.TRAP_FILL,       COLOR.TRAP_BORDER,    "^");
-    makeTile(this, TEX.TORCH,    COLOR.TORCH_FILL,      COLOR.TORCH_BORDER,   "i");
-    makeTile(this, TEX.FOUNTAIN, COLOR.FOUNTAIN_FILL,   COLOR.FOUNTAIN_BORDER, "~");
-    makeTile(this, TEX.MERCHANT, COLOR.MERCHANT_FILL,   COLOR.MERCHANT_BORDER, "$");
+  preload(): void {
+    // Load iconset once (32×32 icons, 16 per row)
+    this.load.spritesheet("_iconset_", ICONSET_URL, {
+      frameWidth: 32,
+      frameHeight: 32,
+    });
 
-    const pg = this.make.graphics({ x: 0, y: 0, add: false });
+    // Load each animation strip with "_strip_" prefix to avoid key collision
+    // with the final texture saved by saveTexture(texKey)
+    for (const [texKey, def] of Object.entries(SPRITE_REGISTRY)) {
+      if (def.type === "strip") {
+        this.load.spritesheet(`_strip_${texKey}`, def.url, {
+          frameWidth: 16,
+          frameHeight: 16,
+        });
+      }
+    }
+  }
+
+  create(): void {
+    for (const [texKey, def] of Object.entries(SPRITE_REGISTRY)) {
+      switch (def.type) {
+        case "strip":
+          makeSpriteTex(this, texKey, `_strip_${texKey}`, def.frame ?? 0);
+          break;
+        case "icon":
+          makeIconTex(this, texKey, def.index);
+          break;
+        case "tile":
+          makeTile(this, texKey, def.fill, def.border, def.label);
+          break;
+        case "circle":
+          makeCircleTile(this, texKey, def.fill, def.border, def.label);
+          break;
+      }
+    }
+
+    // Particle dot — procedural, not in registry (uses generateTexture, not RT)
+    const pg = this.make.graphics({ x: 0, y: 0 });
     pg.fillStyle(0xffffff, 1);
     pg.fillRect(0, 0, 6, 6);
     pg.generateTexture(TEX.PARTICLE, 6, 6);
