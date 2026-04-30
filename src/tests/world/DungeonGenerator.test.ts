@@ -149,4 +149,45 @@ describe("generateDungeon", () => {
       expect(r.h).toBeLessThanOrEqual(5);
     }
   });
+
+  it("gera sala fixa de boss quando solicitado", () => {
+    const floor = generateDungeon(
+      { width: 60, height: 36, bossRoom: true },
+      mulberry32(5),
+    );
+    const bossRoom = floor.rooms[floor.rooms.length - 1]!;
+    expect(bossRoom.w).toBe(14);
+    expect(bossRoom.h).toBe(12);
+    expect(roomCenter(bossRoom)).toEqual(floor.exit);
+    expect(floor.getTile(floor.exit.x, floor.exit.y)).toBe(Tile.EXIT);
+  });
+
+  it("sala de boss nao se sobrepoe as salas comuns", () => {
+    const floor = generateDungeon(
+      { width: 60, height: 36, bossRoom: true },
+      mulberry32(42),
+    );
+    const bossRoom = floor.rooms[floor.rooms.length - 1]!;
+    for (const room of floor.rooms.slice(0, -1)) {
+      expect(roomsOverlap(room, bossRoom, 1)).toBe(false);
+    }
+  });
+
+  it("sala de boss tem corredor unico de entrada", () => {
+    const floor = generateDungeon(
+      { width: 60, height: 36, bossRoom: true },
+      mulberry32(1337),
+    );
+    const room = floor.rooms[floor.rooms.length - 1]!;
+    let entrances = 0;
+    for (let x = room.x; x < room.x + room.w; x++) {
+      if (floor.isWalkable(x, room.y - 1)) entrances++;
+      if (floor.isWalkable(x, room.y + room.h)) entrances++;
+    }
+    for (let y = room.y; y < room.y + room.h; y++) {
+      if (floor.isWalkable(room.x - 1, y)) entrances++;
+      if (floor.isWalkable(room.x + room.w, y)) entrances++;
+    }
+    expect(entrances).toBe(1);
+  });
 });

@@ -1,15 +1,18 @@
 import type { Rng } from "../utils/rng";
 import type { Floor } from "../world/Floor";
 import type { Room } from "../world/Room";
-import { makeItem, ARMOR_KINDS, WEAPON_KINDS, type Item } from "./Item";
+import { makeItem, rollPotionQuantity, ARMOR_KINDS, WEAPON_KINDS, type Item } from "./Item";
+import { rollTier } from "./loot";
 
 export interface ItemSpawnOptions {
   potionChancePerRoom?: number;
   skipRoomIndices?: ReadonlyArray<number>;
+  depth?: number;
 }
 
 const DEFAULTS = {
   potionChancePerRoom: 0.5,
+  depth: 1,
 };
 
 export const spawnItems = (
@@ -18,7 +21,8 @@ export const spawnItems = (
   opts: ItemSpawnOptions = {},
 ): Item[] => {
   const chance = opts.potionChancePerRoom ?? DEFAULTS.potionChancePerRoom;
-  const skip = new Set(opts.skipRoomIndices ?? [0]);
+  const skip  = new Set(opts.skipRoomIndices ?? [0]);
+  const depth = opts.depth ?? DEFAULTS.depth;
 
   const items: Item[] = [];
   const taken = new Set<string>();
@@ -31,7 +35,7 @@ export const spawnItems = (
     const pos = pickTile(floor.rooms[i]!, floor, rng, taken);
     if (!pos) continue;
     taken.add(`${pos.x},${pos.y}`);
-    items.push(makeItem(pos.x, pos.y, "potion_hp"));
+    items.push(makeItem(pos.x, pos.y, "potion_hp", 0, rollPotionQuantity(rng)));
   }
 
   const eligible = floor.rooms.filter((_, i) => !skip.has(i));
@@ -43,7 +47,7 @@ export const spawnItems = (
     const pos = pickTile(room, floor, rng, taken);
     if (pos) {
       taken.add(`${pos.x},${pos.y}`);
-      items.push(makeItem(pos.x, pos.y, kind));
+      items.push(makeItem(pos.x, pos.y, kind, rollTier(depth, rng)));
     }
   }
 
@@ -54,7 +58,7 @@ export const spawnItems = (
     const pos = pickTile(room, floor, rng, taken);
     if (pos) {
       taken.add(`${pos.x},${pos.y}`);
-      items.push(makeItem(pos.x, pos.y, kind));
+      items.push(makeItem(pos.x, pos.y, kind, rollTier(depth, rng)));
     }
   }
 

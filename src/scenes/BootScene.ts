@@ -3,6 +3,7 @@ import { FONT_FAMILY } from "../config/ui";
 import { TILE_SIZE } from "../config/phaserConfig";
 import { TEX } from "../config/texKeys";
 import { SPRITE_REGISTRY, ICONSET_URL } from "../config/spriteRegistry";
+import { FLOOR_THEMES } from "../config/floorTheme";
 
 // Re-export TEX so existing callers don't break during gradual migration
 export { TEX } from "../config/texKeys";
@@ -147,6 +148,12 @@ export class BootScene extends Phaser.Scene {
           makeCircleTile(this, texKey, def.fill, def.border, def.label);
           break;
       }
+    }
+
+    // Themed tile textures — one wall+floor pair per theme
+    for (const theme of Object.values(FLOOR_THEMES)) {
+      makeTile(this, `tile_wall_${theme.id}`,  theme.wallFill,  theme.wallBorder);
+      makeTile(this, `tile_floor_${theme.id}`, theme.floorFill, theme.floorBorder);
     }
 
     // Particle dot — procedural, not in registry (uses generateTexture, not RT)

@@ -1,0 +1,102 @@
+import * as Phaser from "phaser";
+import { GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
+import type { FloorTheme } from "../config/floorTheme";
+import type { Enemy } from "../entities/Enemy";
+import type { Player } from "../entities/Player";
+import type { Floor } from "../world/Floor";
+import { Tile } from "../world/Tile";
+import { VIS, type VisibilityMap } from "../world/Visibility";
+
+export function drawMapOverlay(
+  gfx: Phaser.GameObjects.Graphics,
+  floor: Floor,
+  enemies: Enemy[],
+  player: Player,
+  theme?: FloorTheme,
+): void {
+  const TILE_PX = 8;
+  const mapW = floor.width * TILE_PX;
+  const mapH = floor.height * TILE_PX;
+  const offX = Math.floor((GAME_WIDTH  - mapW) / 2);
+  const offY = Math.floor((GAME_HEIGHT - mapH) / 2);
+
+  const wallColor  = theme?.wallFill  ?? 0x2a2a2a;
+  const floorColor = theme?.floorFill ?? 0x666666;
+
+  gfx.clear();
+  gfx.fillStyle(0x000000, 0.88);
+  gfx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  gfx.lineStyle(1, theme?.wallBorder ?? 0x555555, 1);
+  gfx.strokeRect(offX - 1, offY - 1, mapW + 2, mapH + 2);
+
+  for (let ty = 0; ty < floor.height; ty++) {
+    for (let tx = 0; tx < floor.width; tx++) {
+      const tile = floor.getTile(tx, ty);
+      if (tile === Tile.WALL) {
+        gfx.fillStyle(wallColor, 1);
+      } else if (tile === Tile.EXIT) {
+        gfx.fillStyle(0xf0c864, 1);
+      } else {
+        gfx.fillStyle(floorColor, 1);
+      }
+      gfx.fillRect(offX + tx * TILE_PX, offY + ty * TILE_PX, TILE_PX, TILE_PX);
+    }
+  }
+
+  for (const enemy of enemies) {
+    if (enemy.isDead) continue;
+    gfx.fillStyle(0xe03c3c, 1);
+    gfx.fillRect(offX + enemy.gridPos.x * TILE_PX + 2, offY + enemy.gridPos.y * TILE_PX + 2, 4, 4);
+  }
+  gfx.fillStyle(0x4ea1ff, 1);
+  gfx.fillRect(offX + player.gridPos.x * TILE_PX + 1, offY + player.gridPos.y * TILE_PX + 1, 6, 6);
+}
+
+export function drawMiniMap(
+  gfx: Phaser.GameObjects.Graphics,
+  floor: Floor,
+  enemies: Enemy[],
+  player: Player,
+  visibility: VisibilityMap,
+  exitRevealed: boolean,
+): void {
+  const TILE_PX = 2;
+  const mapW = floor.width * TILE_PX;
+  const mapH = floor.height * TILE_PX;
+  const offX = GAME_WIDTH - mapW - 10;
+  const offY = GAME_HEIGHT - mapH - 10;
+
+  gfx.clear();
+  gfx.fillStyle(0x000000, 0.62);
+  gfx.fillRect(offX - 3, offY - 3, mapW + 6, mapH + 6);
+  gfx.lineStyle(1, 0x444444, 0.9);
+  gfx.strokeRect(offX - 3, offY - 3, mapW + 6, mapH + 6);
+
+  for (let ty = 0; ty < floor.height; ty++) {
+    for (let tx = 0; tx < floor.width; tx++) {
+      const tile = floor.getTile(tx, ty);
+      if (tile === Tile.WALL) continue;
+      const vis = visibility.get(tx, ty);
+      if (vis === VIS.HIDDEN) continue;
+      const color = tile === Tile.EXIT && exitRevealed
+        ? 0xf0c864
+        : vis === VIS.VISIBLE ? 0x777777 : 0x333333;
+      gfx.fillStyle(color, 1);
+      gfx.fillRect(offX + tx * TILE_PX, offY + ty * TILE_PX, TILE_PX, TILE_PX);
+    }
+  }
+
+  for (const enemy of enemies) {
+    if (enemy.isDead || visibility.get(enemy.gridPos.x, enemy.gridPos.y) !== VIS.VISIBLE) continue;
+    gfx.fillStyle(0xe03c3c, 1);
+    gfx.fillRect(offX + enemy.gridPos.x * TILE_PX, offY + enemy.gridPos.y * TILE_PX, TILE_PX + 1, TILE_PX + 1);
+  }
+
+  gfx.fillStyle(0x4ea1ff, 1);
+  gfx.fillRect(
+    offX + player.gridPos.x * TILE_PX - 1,
+    offY + player.gridPos.y * TILE_PX - 1,
+    TILE_PX + 2,
+    TILE_PX + 2,
+  );
+}

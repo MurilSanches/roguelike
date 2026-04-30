@@ -1,3 +1,4 @@
+- Adicionar icones que estao na pasta icons
 - Novas classes especializadas cada um vidas diferentes danos, velocidade + menu para selecionar
   - Guerreiro (pode usar lanca, espada, machados)
   - Arqueiro

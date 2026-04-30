@@ -4,7 +4,8 @@ import { FONT_FAMILY } from "../config/ui";
 import { GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
 import type { Player } from "../entities/Player";
 import type { Enemy } from "../entities/Enemy";
-import type { PlayerProgress } from "../entities/PlayerProgress";
+import type { PlayerProgress, Equipped } from "../entities/PlayerProgress";
+import { armorDefBonus, bootsRollReduction, helmetCritReduction, helmetDefBonus, rangedAtkBonus, TIER_NAMES, weaponAtkBonus } from "../entities/Item";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
 
@@ -26,6 +27,7 @@ const LOG_TONE: Record<string, string> = {
 
 export interface HUDState {
   depth: number;
+  themeName: string;
   player: Player;
   progress: PlayerProgress;
   enemies: readonly Enemy[];
@@ -35,6 +37,13 @@ export interface HUDState {
   buffAtk: number;
   playerDefBuffTurns: number;
   buffDef: number;
+  playerSlowTurns: number;
+  playerAgilityTurns: number;
+  playerHexTurns: number;
+  playerTempHp: number;
+  rollCooldownTurns: number;
+  selectedArrow: "normal" | "fire" | "poison";
+  weaponMode: "auto" | "melee" | "ranged";
   log: MessageLog;
 }
 
@@ -50,10 +59,14 @@ export class GameHUD {
   private meleeText!: Phaser.GameObjects.Text;
   private bowText!: Phaser.GameObjects.Text;
   private armorText!: Phaser.GameObjects.Text;
+  private helmetText!: Phaser.GameObjects.Text;
+  private bootsText!: Phaser.GameObjects.Text;
   private bossBarBg!: Phaser.GameObjects.Rectangle;
   private bossBar!: Phaser.GameObjects.Rectangle;
   private bossNameText!: Phaser.GameObjects.Text;
   private bossHpText!: Phaser.GameObjects.Text;
+  private fpsText!: Phaser.GameObjects.Text;
+  private fpsFrame = 0;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -81,7 +94,13 @@ export class GameHUD {
     this.armorText = this.scene.add.text(PAD, PAD + HP_BAR_H + 38, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.ARMOR,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.potionText = this.scene.add.text(PAD, PAD + HP_BAR_H + 54, "", {
+    this.helmetText = this.scene.add.text(PAD, PAD + HP_BAR_H + 54, "", {
+      fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.EQUIP,
+    }).setOrigin(0, 0).setScrollFactor(0);
+    this.bootsText = this.scene.add.text(PAD, PAD + HP_BAR_H + 70, "", {
+      fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.GREEN,
+    }).setOrigin(0, 0).setScrollFactor(0);
+    this.potionText = this.scene.add.text(PAD, PAD + HP_BAR_H + 86, "", {
       fontSize: "12px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.POTION,
     }).setOrigin(0, 0).setScrollFactor(0);
     this.depthText = this.scene.add.text(GAME_WIDTH - PAD, PAD, "", {
@@ -112,12 +131,16 @@ export class GameHUD {
     this.bossHpText = this.scene.add.text(GAME_WIDTH / 2, bossBarY + BOSS_BAR_H / 2, "", {
       fontSize: "12px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.WHITE,
     }).setOrigin(0.5, 0.5).setScrollFactor(0).setVisible(false);
+    this.fpsText = this.scene.add.text(GAME_WIDTH - PAD, GAME_HEIGHT - PAD, "FPS: --", {
+      fontSize: "11px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.DARK_GRAY,
+    }).setOrigin(1, 1).setScrollFactor(0);
 
     layer.add([
       this.hpBarBg, this.hpBar, this.hpText, this.levelText,
-      this.meleeText, this.bowText, this.armorText, this.potionText,
+      this.meleeText, this.bowText, this.armorText, this.helmetText, this.bootsText, this.potionText,
       this.depthText, this.muteText,
       this.bossNameText, this.bossBarBg, this.bossBar, this.bossHpText,
+      this.fpsText,
       ...this.logTexts,
     ]);
   }
@@ -130,40 +153,57 @@ export class GameHUD {
     this.hpText.setText(`HP ${hp} / ${maxHp}`);
     this.levelText.setText(`Lv ${s.progress.level}  XP ${s.progress.xp}/${s.progress.xpToNext}`);
     this.potionText.setText(
-      `! ${s.progress.potions}[Q]  F:${s.progress.potionsFury}[E]  T:${s.progress.potionsTank}[R]`,
+      `! ${s.progress.potions}[Q] F:${s.progress.potionsFury}[E] T:${s.progress.potionsTank}[R] S:${s.progress.potionsShield}[T] A:${s.progress.potionsAgility}[G]  Roll[Z]${s.rollCooldownTurns > 0 ? `:${s.rollCooldownTurns}` : ""}`,
     );
     this.depthText.setText(
-      `Andar ${s.depth}  Ouro: ${s.progress.gold}` +
-      (s.playerBuffTurns    > 0 ? `  ATK+${s.buffAtk}(${s.playerBuffTurns})`       : "") +
-      (s.playerDefBuffTurns > 0 ? `  DEF+${s.buffDef}(${s.playerDefBuffTurns})` : ""),
+      `${s.themeName} — Andar ${s.depth}  Ouro: ${s.progress.gold}` +
+      (s.playerBuffTurns    > 0 ? `  ATK+${s.buffAtk}(${s.playerBuffTurns.toFixed(1)}s)` : "") +
+      (s.playerDefBuffTurns > 0 ? `  DEF+${s.buffDef}(${s.playerDefBuffTurns.toFixed(1)}s)` : "") +
+      (s.playerSlowTurns > 0 ? `  SLOW:${s.playerSlowTurns}` : "") +
+      (s.playerAgilityTurns > 0 ? `  AGI:${s.playerAgilityTurns}` : "") +
+      (s.playerHexTurns > 0 ? `  HEX:${s.playerHexTurns}` : "") +
+      (s.playerTempHp > 0 ? `  SH:${s.playerTempHp}` : ""),
     );
     this.muteText.setText(s.sounds.muted ? "(N) MUDO" : "");
 
     this.updateWeaponText(s);
-    this.updateArmorText(s.progress.equipped.armor);
+    this.updateArmorText(s.progress.equipped);
+    this.updateExtraEquipText(s.progress.equipped);
     this.updateBossBar(s.enemies);
     this.updateLog(s.log);
+
+    if (++this.fpsFrame % 20 === 0) {
+      this.fpsText.setText(`FPS: ${Math.round(this.scene.game.loop.actualFps)}`);
+    }
   }
 
   private updateWeaponText(s: HUDState): void {
-    const melee  = s.progress.equipped.melee;
-    const ranged = s.progress.equipped.ranged;
+    const { melee, ranged, meleeTier, rangedTier } = s.progress.equipped;
 
-    if (melee === "dagger") {
-      this.meleeText.setText("- Adaga  +1 ATK");
-      this.meleeText.setColor("#a0a0e0");
-    } else if (melee === "sword") {
-      this.meleeText.setText("- Espada  +2 ATK");
-      this.meleeText.setColor("#e0e0e0");
+    if (melee != null) {
+      const bonus = weaponAtkBonus(melee, meleeTier);
+      const tierStr = meleeTier > 0 ? ` [${TIER_NAMES[meleeTier] ?? ""}]` : "";
+      const name = melee === "dagger" ? "Adaga" : "Espada";
+      this.meleeText.setText(`- ${name}${tierStr}  +${bonus} ATK`);
+      this.meleeText.setColor(melee === "dagger" ? "#a0a0e0" : "#e0e0e0");
     } else {
       this.meleeText.setText("");
     }
 
     if (ranged === "bow") {
+      const bonus = rangedAtkBonus(ranged, rangedTier);
+      const tierStr = rangedTier > 0 ? ` [${TIER_NAMES[rangedTier] ?? ""}]` : "";
+      const modeLabel = s.weaponMode === "auto" ? "auto" : s.weaponMode === "melee" ? "melee" : "ranged";
+      const arrowLabel =
+        s.selectedArrow === "fire"
+          ? `fogo(${s.progress.arrowsFire})`
+          : s.selectedArrow === "poison"
+          ? `veneno(${s.progress.arrowsPoison})`
+          : "normal";
       this.bowText.setText(
         s.aimMode
           ? ") MIRANDO... [Enter] disparar  [F/Esc] cancelar"
-          : ") Arco  [F] mirar",
+          : `) Arco${tierStr} +${bonus} [F]  >${arrowLabel} [X]  ${modeLabel}[V]`,
       );
       this.bowText.setColor(s.aimMode ? "#ffff44" : TEXT_COLOR.BOW);
     } else {
@@ -171,33 +211,49 @@ export class GameHUD {
     }
   }
 
-  private updateArmorText(armor: string | null): void {
-    if (armor === "leather_armor") {
-      this.armorText.setText("[ Armadura de couro  +1 DEF");
-      this.armorText.setColor("#c8772a");
-    } else if (armor === "chain_mail") {
-      this.armorText.setText("[ Cota de malha  +2 DEF");
-      this.armorText.setColor("#8888cc");
+  private updateArmorText(equipped: Equipped): void {
+    const { armor, armorTier } = equipped;
+    if (armor != null) {
+      const bonus = armorDefBonus(armor, armorTier);
+      const tierStr = armorTier > 0 ? ` [${TIER_NAMES[armorTier] ?? ""}]` : "";
+      const name = armor === "leather_armor" ? "Armadura de couro" : "Cota de malha";
+      this.armorText.setText(`[ ${name}${tierStr}  +${bonus} DEF`);
+      this.armorText.setColor(armor === "leather_armor" ? "#c8772a" : "#8888cc");
     } else {
       this.armorText.setText("");
     }
   }
 
+  private updateExtraEquipText(equipped: Equipped): void {
+    const { helmet, helmetTier, boots, bootsTier } = equipped;
+    if (helmet != null) {
+      const tierStr = helmetTier > 0 ? ` [${TIER_NAMES[helmetTier] ?? ""}]` : "";
+      const def = helmetDefBonus(helmet, helmetTier);
+      const crit = Math.round(helmetCritReduction(helmet, helmetTier) * 100);
+      this.helmetText.setText(`^ Capacete${tierStr}  +${def} DEF  crit-${crit}%`);
+    } else {
+      this.helmetText.setText("");
+    }
+
+    if (boots != null) {
+      const tierStr = bootsTier > 0 ? ` [${TIER_NAMES[bootsTier] ?? ""}]` : "";
+      const reduction = bootsRollReduction(boots, bootsTier);
+      this.bootsText.setText(`b Botas${tierStr}  roll-${reduction}`);
+    } else {
+      this.bootsText.setText("");
+    }
+  }
+
   private updateBossBar(enemies: readonly Enemy[]): void {
-    const boss = enemies.find(e => (e.kind === "lich" || e.kind === "dragon") && !e.isDead);
+    const BOSS_KINDS = new Set(["lich", "dragon", "goblin_king", "orc_king", "troll_king", "ghost_king"]);
+    const boss = enemies.find(e => BOSS_KINDS.has(e.kind) && !e.isDead);
     if (boss) {
       const r = Math.max(0, boss.stats.hp) / boss.stats.maxHp;
       this.bossBar.width = BOSS_BAR_W * r;
-      if (boss.kind === "lich") {
-        const phase2 = boss.phase >= 2;
-        this.bossBar.fillColor = phase2 ? 0xff44ff : 0x9c64f0;
-        this.bossNameText.setText(phase2 ? "* LICH *" : "LICH");
-        this.bossNameText.setColor(phase2 ? "#ff44ff" : "#9c64f0");
-      } else {
-        this.bossBar.fillColor = 0xe03c3c;
-        this.bossNameText.setText("DRAGAO");
-        this.bossNameText.setColor("#e03c3c");
-      }
+      const [color, hex, label] = this.bossStyle(boss);
+      this.bossBar.fillColor = color;
+      this.bossNameText.setText(label);
+      this.bossNameText.setColor(hex);
       this.bossHpText.setText(`${boss.stats.hp} / ${boss.stats.maxHp}`);
     }
     const visible = boss !== undefined;
@@ -205,6 +261,24 @@ export class GameHUD {
     this.bossBarBg.setVisible(visible);
     this.bossBar.setVisible(visible);
     this.bossHpText.setVisible(visible);
+  }
+
+  private bossStyle(boss: Enemy): [number, string, string] {
+    switch (boss.kind) {
+      case "goblin_king":  return [0x44cc44, "#44cc44", "REI GOBLIN"];
+      case "orc_king":     return [0xcc6622, "#cc6622", "REI ORC"];
+      case "troll_king":   return [0x44aa44, "#44aa44", "REI TROLL"];
+      case "ghost_king": {
+        const phase2 = boss.phase >= 2;
+        return phase2 ? [0xccccff, "#ccccff", "* REI FANTASMA *"] : [0x8888ff, "#8888ff", "REI FANTASMA (ETEREO)"];
+      }
+      case "lich": {
+        const phase2 = boss.phase >= 2;
+        return phase2 ? [0xff44ff, "#ff44ff", "* LICH *"] : [0x9c64f0, "#9c64f0", "LICH"];
+      }
+      case "dragon":       return [0xe03c3c, "#e03c3c", "DRAGAO"];
+      default:             return [0xffffff, "#ffffff", boss.kind.toUpperCase()];
+    }
   }
 
   private updateLog(log: MessageLog): void {

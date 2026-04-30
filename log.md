@@ -6,6 +6,61 @@
 
 ---
 
+## [2026-04-30] ingest | Fase 16 — Floor Themes polish (boss bar, intro message, map overlay temático)
+
+- **GameHUD boss bar**: estendida para todos os 6 tipos de boss (goblin_king, orc_king, troll_king, ghost_king, lich, dragon) com cores e nomes próprios; Ghost King fase 1 exibe "(ETEREO)" para indicar invulnerabilidade
+- **spawnBoss**: exporta `getBossDisplayName(depth)` — retorna nome do boss para qualquer profundidade do ciclo
+- **GameScene**: mensagem de intro no log usa `getBossDisplayName` dinamicamente em vez de hardcode lich/dragon
+- **MapRenderer**: `drawMapOverlay` aceita `FloorTheme?` opcional — wall/floor do overlay usam paleta do tema ativo; GameScene passa `getTheme(depth)`
+- **Testes**: 357 passando, typecheck limpo
+- Arquivos: `GameHUD.ts`, `spawnBoss.ts`, `GameScene.ts`, `MapRenderer.ts`
+
+---
+
+## [2026-04-30] ingest | Fase 16 — Floor Themes (paleta, ambient, inimigos temáticos, boss cycle)
+
+- **`src/config/floorTheme.ts`** (novo): `ThemeId`, `FloorTheme`, `GOBLIN_CAVE`, `CATACOMBS`, `getTheme(depth)` — ciclo 10 andares (1-5=cave, 6-10=catacombs)
+- **Tiles temáticos**: BootScene bake `tile_wall_{themeId}` / `tile_floor_{themeId}`; FloorBuilder seleciona por tema
+- **FogRenderer**: `torchColor` parametrizado via construtor (default `COLOR.FOG_TORCH`); FloorBuilder passa `theme.torchColor`
+- **SoundSystem**: `startAmbient(theme?)` usa `theme.ambientFreqs`/`ambientAmps` — CATACOMBS tem freqs frias [82,110,146,195]
+- **GameHUD**: `HUDState.themeName` → exibe `"Caverna Goblin — Andar N"` / `"Catacumba dos Mortos — Andar N"` no depthText
+- **Boss cycle realinhado**: cave-bosses em andares ímpares×5, catacombs-bosses em pares×5: depth 5→GoblinKing, 10→GhostKing, 15→OrcKing, 20→Lich, 25→TrollKing, 30→Dragon
+- **Enemy pools temáticos**: `configsForDepth` usa `posInCycle = ((depth-1)%10)+1` — pos 1-5=goblins/orcs/trolls, pos 6-10=skeletons/ghosts/necromancers
+- **Testes**: 357 passando (12 novos testes de floorTheme, 7 testes de spawnBoss atualizados para novo ciclo)
+- Arquivos: `floorTheme.ts`, `texKeys.ts`, `BootScene.ts`, `FogRenderer.ts`, `FloorBuilder.ts`, `SoundSystem.ts`, `GameHUD.ts`, `GameScene.ts`, `spawnBoss.ts`, `spawnEnemies.ts`, `spawnBoss.test.ts`
+
+---
+
+## [2026-04-30] ingest | Fase 15.C — Balanceamento geral (XP, level-up, drop tiers)
+
+- **XP scaling**: `LEVEL_XP_BASE` 10→15, `LEVEL_XP_SCALE` 1.5→1.4 — primeiros níveis ligeiramente mais lentos, alta progressão mais acessível
+- **Level-up gains**: `hpGain` 5→7 — mais HP para sobreviver bosses com 160-500 HP escalados
+- **`createProgress`**: `xpToNext` usa `xpToNext(1)` em vez de literal `10` — auto-sincroniza com a constante
+- **`rollTier` ponderado**: substituiu distribuição uniforme por pesos `[50,25,15,7,3]` — itens de tier alto genuinamente raros mesmo em depth alto
+- **Testes**: 345 passando (2 testes de PlayerProgress atualizados para novos valores)
+- Arquivos: `PlayerProgress.ts`, `loot.ts`, `PlayerProgress.test.ts`
+
+---
+
+## [2026-04-29] ingest | Fase 15.B — 4 novos bosses (Goblin King, Orc King, Troll King, Ghost King)
+
+- **6-boss cycle**: `spawnBoss` usa `((depth/5)-1) % 6` → depth 5→GoblinKing, 10→OrcKing, 15→TrollKing, 20→GhostKing, 25→Lich, 30→Dragon, 35+→repete
+- **Novos tipos**: EnemyKind expandido com `goblin_king | orc_king | troll_king | ghost_king`
+- **Novos Action kinds**: `rush` (Goblin King dash 4 tiles), `radial` (Troll King 8-neighbor), `haunt` (Ghost King AOE ao redor do player)
+- **summon** atualizado: aceita `enemyKind?: EnemyKind` — Goblin King invoca goblins em vez de esqueletos
+- **AI por boss**:
+  - `decideGoblinKing`: fase1 = summon goblins; fase2 = rush 4 tiles ao player; cooldown=3
+  - `decideOrcKing`: aoe radius 2 quando perto; fase2 = charge ao player; cooldown=3
+  - `decideTrollKing`: melee normal; fase2 = radial 8 vizinhos; cooldown=3
+  - `decideGhostKing`: haunt (radius 2) quando dist≤4; traversa paredes; cooldown=3
+- **Ghost King invulnerabilidade**: fase 1 = invulnerável (invulnerableFor atualizado todo tick); fase 2 (HP≤60%) = materializa e teleporta
+- **Sprites**: GoblinKing→Clawed Abomination, OrcKing→Pit Balor, TrollKing→Carcass Feeder, GhostKing→Floating Eye
+- **scaleBossConfig** reestruturado: HP bases por tipo, escala a cada 30 andares por boss (1 aparição por ciclo)
+- **Testes**: 345 passando (+26 vs 319 antes)
+- Arquivos: `Enemy.ts`, `Action.ts`, `Colors.ts`, `texKeys.ts`, `spriteRegistry.ts`, `texMaps.ts`, `gameConstants.ts`, `AISystem.ts`, `spawnBoss.ts`, `EnemyAI.ts`, `EffectsSystem.ts`, `CombatManager.ts`, `GameTypes.ts`, `loot.ts`, `spawnBoss.test.ts`, `AISystem.test.ts`
+
+---
+
 ## [2026-04-29] ingest | Sistema de sprites reais — inimigos e itens
 
 - **Arquitetura registry**: `src/config/texKeys.ts` (TEX extraído do BootScene), `src/config/spriteRegistry.ts` (mapeamento central `TEX.key → SpriteDef`)

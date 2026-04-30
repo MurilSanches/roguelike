@@ -1,24 +1,51 @@
-import type { ItemKind } from "./Item";
+import type { ArmorKind, BootsKind, HelmetKind, ItemKind, MeleeKind } from "./Item";
+import { ARMOR_KINDS, BOOTS_KINDS, HELMET_KINDS, MELEE_KINDS } from "./Item";
 import type { Rng } from "../utils/rng";
+import { rollTier } from "./loot";
 
 export interface ShopItem {
   kind: ItemKind;
+  tier: number;
   price: number;
+  quantity: number;
 }
 
 export const SHOP_PRICES: Record<ItemKind, number> = {
-  potion_hp:     4,
-  potion_fury:   6,
-  potion_tank:   6,
-  dagger:        8,
-  bow:          12,
-  sword:        15,
-  leather_armor: 10,
-  chain_mail:   18,
+  potion_hp:     6,
+  potion_fury:   8,
+  potion_tank:   8,
+  potion_shield: 9,
+  potion_agility: 9,
+  arrow_fire:    10,
+  arrow_poison:  10,
+  dagger:        12,
+  bow:           18,
+  sword:         22,
+  leather_armor: 15,
+  chain_mail:    25,
+  iron_helmet:   18,
+  swift_boots:   20,
+  artifact_atk:  50,
+  artifact_def:  50,
+  artifact_hp:   50,
 };
 
-export const generateShopItems = (rng: Rng): ShopItem[] => {
-  const pool: ItemKind[] = ["potion_hp", "potion_fury", "potion_tank", "dagger", "bow", "sword", "leather_armor", "chain_mail"];
+const SHOP_EQUIP = new Set<ItemKind>([
+  ...(MELEE_KINDS as readonly MeleeKind[]),
+  ...(ARMOR_KINDS as readonly ArmorKind[]),
+  ...(HELMET_KINDS as readonly HelmetKind[]),
+  ...(BOOTS_KINDS as readonly BootsKind[]),
+  "bow",
+]);
+const SHOP_STACKABLE = new Set<ItemKind>(["potion_hp", "potion_fury", "potion_tank", "potion_shield", "potion_agility", "arrow_fire", "arrow_poison"]);
+
+export const generateShopItems = (rng: Rng, depth = 1): ShopItem[] => {
+  const pool: ItemKind[] = [
+    "potion_hp", "potion_hp", "potion_fury", "potion_tank", "potion_shield", "potion_agility",
+    "arrow_fire", "arrow_poison",
+    "dagger", "bow", "sword", "leather_armor", "chain_mail",
+    "iron_helmet", "swift_boots",
+  ];
   const picked: ShopItem[] = [];
   const used = new Set<ItemKind>();
   for (let i = 0; i < 3 && pool.length > 0; ) {
@@ -26,7 +53,10 @@ export const generateShopItems = (rng: Rng): ShopItem[] => {
     const kind = pool.splice(idx, 1)[0]!;
     if (used.has(kind) && kind !== "potion_hp") continue;
     used.add(kind);
-    picked.push({ kind, price: SHOP_PRICES[kind] });
+    const tier = SHOP_EQUIP.has(kind) ? rollTier(depth, rng) : 0;
+    const quantity = SHOP_STACKABLE.has(kind) && rng.next() < 0.45 ? rng.int(2, 4) : 1;
+    const price = Math.round(SHOP_PRICES[kind] * (1 + tier * 0.5)) * quantity;
+    picked.push({ kind, tier, price, quantity });
     i++;
   }
   return picked;

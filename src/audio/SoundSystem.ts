@@ -1,3 +1,5 @@
+import type { FloorTheme } from "../config/floorTheme";
+
 const BASE_GAIN = 0.35;
 
 export class SoundSystem {
@@ -84,7 +86,7 @@ export class SoundSystem {
   }
 
   // ── Ambient ──────────────────────────────────────────────────────
-  startAmbient(): void {
+  startAmbient(theme?: FloorTheme): void {
     this.stopAmbient(0);
 
     const ambGain = this.ctx.createGain();
@@ -93,8 +95,8 @@ export class SoundSystem {
     ambGain.connect(this.master);
     this.ambientGain = ambGain;
 
-    const freqs = [55, 110, 165, 220];
-    const amps  = [0.50, 0.32, 0.18, 0.08];
+    const freqs = theme?.ambientFreqs ?? [55, 110, 165, 220];
+    const amps  = theme?.ambientAmps  ?? [0.50, 0.32, 0.18, 0.08];
     for (let i = 0; i < freqs.length; i++) {
       const osc = this.ctx.createOscillator();
       const g   = this.ctx.createGain();

@@ -23,6 +23,12 @@ import antleredRascalUrl    from "../icons/basic asset pack (1)/basic asset pack
 import grinningGremlinUrl   from "../icons/basic asset pack (1)/basic asset pack/Basic Demon Animations/grinning gremlin/GrinningGremlin.png?url";
 import foulGougerUrl        from "../icons/basic asset pack (1)/basic asset pack/Basic Demon Animations/foul gouger/FoulGouger.png?url";
 import warpSkullUrl         from "../icons/basic asset pack (1)/basic asset pack/Basic Demon Animations/warp skull/WarpSkull.png?url";
+import clawedAbominationUrl from "../icons/basic asset pack (1)/basic asset pack/Basic Demon Animations/clawed abomination/ClawedAbomination.png?url";
+import pitBalorUrl          from "../icons/basic asset pack (1)/basic asset pack/Basic Demon Animations/pit balor/PitBalor.png?url";
+import floatingEyeUrl       from "../icons/basic asset pack (1)/basic asset pack/Basic Demon Animations/floating eye/FloatingEye.png?url";
+
+// ── Boss undead strips ─────────────────────────────────────────────────────
+import carcassFeederUrl     from "../icons/basic asset pack/basic asset pack/Basic Undead Animations/Carcass Feeder/CarcassFeeder.png?url";
 
 // ── Icon sheet ─────────────────────────────────────────────────────────────
 import iconsetUrl from "../icons/RPG Maker MV and MZ/IconSet.png?url";
@@ -118,6 +124,24 @@ export const SPRITE_REGISTRY: Readonly<Record<string, SpriteDef>> = {
   [TEX.POTION_AGILITY]:{ type: "circle", fill: COLOR.POTION_AGILITY_FILL, border: COLOR.POTION_AGILITY_BORDER, label: "!" },
   [TEX.ARROW_FIRE]:    { type: "circle", fill: COLOR.ARROW_FIRE_FILL,     border: COLOR.ARROW_FIRE_BORDER,     label: ">" },
   [TEX.ARROW_POISON]:  { type: "circle", fill: COLOR.ARROW_POISON_FILL,   border: COLOR.ARROW_POISON_BORDER,   label: ">" },
+
+  // ── Bosses — new ─────────────────────────────────────────────────────────
+  [TEX.GOBLIN_KING]: { type: "strip", url: clawedAbominationUrl }, // Clawed Abomination
+  [TEX.ORC_KING]:    { type: "strip", url: pitBalorUrl },          // Pit Balor
+  [TEX.TROLL_KING]:  { type: "strip", url: carcassFeederUrl },     // Carcass Feeder
+  [TEX.GHOST_KING]:  { type: "strip", url: floatingEyeUrl },       // Floating Eye
+
+  // ── China mythology enemies (programmatic) ──────────────────────────────
+  [TEX.LONG]:           { type: "tile",   fill: 0xaa2211, border: 0xcc6600, label: "L" },
+  [TEX.FENGHUANG]:      { type: "tile",   fill: 0xcc5500, border: 0xff9900, label: "F" },
+  [TEX.QILIN]:          { type: "tile",   fill: 0x6688aa, border: 0xaaccff, label: "Q" },
+  [TEX.PIXIU]:          { type: "tile",   fill: 0xaa8800, border: 0xddbb00, label: "P" },
+  [TEX.NINE_TAIL_FOX]:  { type: "tile",   fill: 0xcc7700, border: 0xffaa44, label: "9" },
+  [TEX.NIAN]:           { type: "tile",   fill: 0x113388, border: 0x4466cc, label: "N" },
+  [TEX.NINE_HEAD_BIRD]: { type: "tile",   fill: 0x991122, border: 0xcc3344, label: "8" },
+  [TEX.SUN_WUKONG]:     { type: "circle", fill: 0xcc8800, border: 0xffcc00, label: "W" },
+  [TEX.JIANGSHI]:       { type: "circle", fill: 0x553388, border: 0x8866bb, label: "J" },
+  [TEX.KUN]:            { type: "circle", fill: 0x114477, border: 0x2277bb, label: "K" },
 
   // ── Props (programmatic) ─────────────────────────────────────────────────
   [TEX.BOX]:           { type: "tile", fill: COLOR.BOX_FILL,           border: COLOR.BOX_BORDER,           label: "#" },

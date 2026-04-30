@@ -178,6 +178,14 @@ export class EffectsSystem {
             }
           } else if (pa.kind === "spread") {
             this.ctx.log.push("O Lich dispara nas diagonais!", "death");
+          } else if (pa.kind === "radial") {
+            this.ctx.log.push("O Rei Troll golpeia em todas as direções!", "death");
+          } else if (pa.kind === "haunt") {
+            this.ctx.log.push("O Rei Fantasma assombra a área!", "death");
+          } else if (pa.kind === "rush") {
+            this.resolveRush(pa);
+            this.pendingAttacks.splice(i, 1);
+            continue;
           }
           for (const tile of pa.targetTiles) {
             const target = this.ctx.actorAt(tile.x, tile.y);
@@ -224,6 +232,34 @@ export class EffectsSystem {
         landing.x * TILE_SIZE + TILE_SIZE / 2,
         landing.y * TILE_SIZE + TILE_SIZE / 2,
         COLOR.DRAGON_BREATH, 16, 450,
+      );
+    }
+  }
+
+  private resolveRush(pa: PendingAttack): void {
+    const boss = pa.attacker;
+    this.ctx.log.push("O Rei Goblin avança em disparada!", "death");
+    const playerHit = pa.targetTiles.some(
+      tile => tile.x === this.ctx.player.gridPos.x && tile.y === this.ctx.player.gridPos.y,
+    );
+    let landing: { x: number; y: number } | null = null;
+    for (const tile of pa.targetTiles) {
+      const occupant = this.ctx.actorAt(tile.x, tile.y);
+      if (occupant === null || occupant === boss) landing = tile;
+    }
+    if (playerHit) {
+      this.ctx.performAttack(boss, this.ctx.player);
+      if (this.ctx.player.isDead) this.ctx.scheduleGameOver();
+    }
+    if (landing) {
+      boss.gridPos.x = landing.x;
+      boss.gridPos.y = landing.y;
+      boss.renderPos.x = landing.x;
+      boss.renderPos.y = landing.y;
+      this.spawnParticles(
+        landing.x * TILE_SIZE + TILE_SIZE / 2,
+        landing.y * TILE_SIZE + TILE_SIZE / 2,
+        0x88ff44, 12, 350,
       );
     }
   }

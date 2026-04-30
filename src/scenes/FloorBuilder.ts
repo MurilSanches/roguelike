@@ -16,6 +16,7 @@ import { roomCenter, roomContains } from "../world/Room";
 import { generateShopItems, type ShopItem } from "../entities/Shop";
 import type { PhaserInputAdapter } from "../input/PhaserInputAdapter";
 import { ENEMY_SCALE_MAP, WORLD_H, WORLD_W } from "../config/gameConstants";
+import { getTheme } from "../config/floorTheme";
 import { mulberry32, type Rng } from "../utils/rng";
 import { generateDungeon } from "../world/DungeonGenerator";
 import type { Floor } from "../world/Floor";
@@ -101,6 +102,9 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
 
   const rng = mulberry32(seed ^ (depth * 0x9e3779b9));
   const lootRng = mulberry32(seed ^ (depth * 0x1337beef));
+  const theme = getTheme(depth);
+  const wallTex  = `tile_wall_${theme.id}`;
+  const floorTex = `tile_floor_${theme.id}`;
 
   const isBossFloor = depth % 5 === 0;
   const floor = generateDungeon({ width: WORLD_W, height: WORLD_H, bossRoom: isBossFloor }, rng);
@@ -260,7 +264,7 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
       const t = floor.getTile(x, y);
       const isExit = t === Tile.EXIT;
       const isHiddenExitPos = !exitRevealed && x === floor.exit.x && y === floor.exit.y;
-      const key = t === Tile.WALL ? TEX.WALL : (isExit && exitRevealed) ? TEX.EXIT : TEX.FLOOR;
+      const key = t === Tile.WALL ? wallTex : (isExit && exitRevealed) ? TEX.EXIT : floorTex;
       const go = scene.add.image(x * TILE_SIZE, y * TILE_SIZE, key).setOrigin(0);
       if (isHiddenExitPos) exitGO = go;
       tileLayer.add(go);
@@ -325,7 +329,7 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
       fogGOs.push(r);
     }
   }
-  const fogRenderer = new FogRenderer(fogGOs);
+  const fogRenderer = new FogRenderer(fogGOs, theme.torchColor);
 
   return {
     lootRng, floor, player, enemies, items, props,

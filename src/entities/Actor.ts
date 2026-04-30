@@ -15,7 +15,10 @@ export abstract class Actor extends Entity {
   }
 
   commitMove(dx: number, dy: number): void {
+    this.prevGridPos.x = this.gridPos.x;
+    this.prevGridPos.y = this.gridPos.y;
     this.gridPos.x += dx;
     this.gridPos.y += dy;
+    this.inTransit = true;
   }
 }

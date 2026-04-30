@@ -8,10 +8,10 @@ describe("rollLoot", () => {
     expect(rollLoot("troll",  mulberry32(7))).toBe(rollLoot("troll",  mulberry32(7)));
   });
 
-  it("goblin so dropa potion_hp ou null", () => {
+  it("goblin so dropa pocoes simples ou null", () => {
     for (let s = 0; s < 100; s++) {
       const r = rollLoot("goblin", mulberry32(s));
-      expect(r === null || r === "potion_hp").toBe(true);
+      expect(r === null || r === "potion_hp" || r === "potion_agility").toBe(true);
     }
   });
 

@@ -15,7 +15,7 @@ describe("PlayerProgress", () => {
   });
 
   it("xpToNext cresce a cada nivel", () => {
-    expect(xpToNext(1)).toBe(10);
+    expect(xpToNext(1)).toBe(15);
     expect(xpToNext(2)).toBeGreaterThan(xpToNext(1));
     expect(xpToNext(3)).toBeGreaterThan(xpToNext(2));
   });
@@ -33,7 +33,7 @@ describe("PlayerProgress", () => {
     const r = addXp(p, p.xpToNext);
     expect(r.leveled).toBe(true);
     expect(p.level).toBe(2);
-    expect(r.hpGain).toBe(5);
+    expect(r.hpGain).toBe(7);
     expect(r.atkGain).toBe(1);
   });
 

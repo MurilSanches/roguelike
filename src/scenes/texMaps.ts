@@ -15,6 +15,20 @@ export const ENEMY_TEX_MAP: Record<EnemyKind, string> = {
   skeleton_triple: TEX.SKELETON_TRIPLE,
   skeleton_reaper: TEX.SKELETON_REAPER,
   necromancer:     TEX.NECROMANCER,
+  goblin_king:     TEX.GOBLIN_KING,
+  orc_king:        TEX.ORC_KING,
+  troll_king:      TEX.TROLL_KING,
+  ghost_king:      TEX.GHOST_KING,
+  long:            TEX.LONG,
+  fenghuang:       TEX.FENGHUANG,
+  qilin:           TEX.QILIN,
+  pixiu:           TEX.PIXIU,
+  nine_tail_fox:   TEX.NINE_TAIL_FOX,
+  nian:            TEX.NIAN,
+  nine_head_bird:  TEX.NINE_HEAD_BIRD,
+  sun_wukong:      TEX.SUN_WUKONG,
+  jiangshi:        TEX.JIANGSHI,
+  kun:             TEX.KUN,
 };
 
 export const ITEM_TEX_MAP: Record<ItemKind, string> = {

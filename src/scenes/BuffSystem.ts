@@ -1,0 +1,150 @@
+import {
+  AGILITY_TURNS,
+  BUFF_ATK,
+  FURY_SECONDS,
+  LICH_CURSE_SLOW_MULT,
+  ROLL_COOLDOWN_TURNS,
+  SHIELD_TEMP_HP,
+  TANK_DEF,
+  TANK_SECONDS,
+} from "../config/gameConstants";
+import { bootsRollReduction, ITEM_HEAL_AMOUNT } from "../entities/Item";
+import { PLAYER_TURN_COOLDOWN } from "../entities/Player";
+import type { Player } from "../entities/Player";
+import type { PlayerProgress } from "../entities/PlayerProgress";
+import { healStats } from "../entities/Stats";
+import type { MessageLog } from "../ui/MessageLog";
+
+export interface BuffSystemContext {
+  player: Player;
+  progress: PlayerProgress;
+  log: MessageLog;
+}
+
+export class BuffSystem {
+  buffTurns         = 0;
+  defBuffTurns      = 0;
+  slowTurns         = 0;
+  agilityTurns      = 0;
+  hexTurns          = 0;
+  tempHp            = 0;
+  rollCooldownTurns = 0;
+
+  private ctx: BuffSystemContext;
+
+  constructor(ctx: BuffSystemContext) {
+    this.ctx = ctx;
+  }
+
+  get rollCooldownBase(): number {
+    const equipped = this.ctx.progress.equipped;
+    const agilityBonus = this.agilityTurns > 0 ? 1 : 0;
+    return Math.max(1, ROLL_COOLDOWN_TURNS - bootsRollReduction(equipped.boots, equipped.bootsTier) - agilityBonus);
+  }
+
+  get actionCooldown(): number {
+    return this.slowTurns > 0 ? PLAYER_TURN_COOLDOWN * LICH_CURSE_SLOW_MULT : PLAYER_TURN_COOLDOWN;
+  }
+
+  tick(dt: number): void {
+    if (this.buffTurns > 0) {
+      this.buffTurns = Math.max(0, this.buffTurns - dt);
+      if (this.buffTurns === 0) {
+        this.ctx.player.stats.attack -= BUFF_ATK;
+        this.ctx.log.push("O buff de ATK expirou.", "info");
+      }
+    }
+    if (this.defBuffTurns > 0) {
+      this.defBuffTurns = Math.max(0, this.defBuffTurns - dt);
+      if (this.defBuffTurns === 0) {
+        this.ctx.player.stats.defense -= TANK_DEF;
+        this.ctx.log.push("O buff de DEF expirou.", "info");
+      }
+    }
+  }
+
+  advanceSlowTurn(): void {
+    if (this.slowTurns <= 0) return;
+    this.slowTurns--;
+    if (this.slowTurns === 0) this.ctx.log.push("A lentidao acaba.", "info");
+  }
+
+  advanceAgilityTurn(): void {
+    if (this.agilityTurns <= 0) return;
+    this.agilityTurns--;
+    if (this.agilityTurns === 0) this.ctx.log.push("A agilidade acaba.", "info");
+  }
+
+  /** Apply ATK buff, undoing any active buff first to avoid double-stacking. */
+  applyAtkBuff(seconds: number): void {
+    if (this.buffTurns > 0) this.ctx.player.stats.attack -= BUFF_ATK;
+    this.ctx.player.stats.attack += BUFF_ATK;
+    this.buffTurns = seconds;
+  }
+
+  applyCurse(turns: number): void {
+    this.slowTurns = Math.max(this.slowTurns, turns);
+  }
+
+  applyHex(turns: number): void {
+    this.hexTurns = Math.max(this.hexTurns, turns);
+  }
+
+  advanceHexTurn(): void {
+    if (this.hexTurns <= 0) return;
+    this.hexTurns--;
+    if (this.hexTurns === 0) this.ctx.log.push("O controle invertido acabou.", "info");
+  }
+
+  absorbTempHp(amount: number): number {
+    if (this.tempHp <= 0 || amount <= 0) return amount;
+    const absorbed = Math.min(this.tempHp, amount);
+    this.tempHp -= absorbed;
+    this.ctx.log.push(`Escudo absorve ${absorbed} dano.`, "good");
+    return amount - absorbed;
+  }
+
+  tryUsePotion(): void {
+    const { player, progress, log } = this.ctx;
+    if (progress.potions <= 0) { log.push("Sem poções.", "bad"); return; }
+    if (player.stats.hp >= player.stats.maxHp) { log.push("HP já está cheio.", "info"); return; }
+    progress.potions -= 1;
+    const healed = healStats(player.stats, ITEM_HEAL_AMOUNT.potion_hp);
+    log.push(`Você bebe uma poção. +${healed} HP.`, "good");
+  }
+
+  tryUseFuryPotion(): void {
+    const { progress, log } = this.ctx;
+    if (progress.potionsFury <= 0) { log.push("Sem poções de fúria.", "bad"); return; }
+    progress.potionsFury -= 1;
+    this.applyAtkBuff(FURY_SECONDS);
+    log.push(`Poção de fúria! +${BUFF_ATK} ATK por ${FURY_SECONDS}s.`, "good");
+  }
+
+  tryUseTankPotion(): void {
+    const { progress, player, log } = this.ctx;
+    if (progress.potionsTank <= 0) { log.push("Sem poções de escudo.", "bad"); return; }
+    progress.potionsTank -= 1;
+    if (this.defBuffTurns > 0) player.stats.defense -= TANK_DEF;
+    player.stats.defense += TANK_DEF;
+    this.defBuffTurns = TANK_SECONDS;
+    log.push(`Poção de escudo! +${TANK_DEF} DEF por ${TANK_SECONDS}s.`, "good");
+  }
+
+  tryUseShieldPotion(): void {
+    const { progress, log } = this.ctx;
+    if (progress.potionsShield <= 0) { log.push("Sem pocoes de escudo.", "bad"); return; }
+    progress.potionsShield -= 1;
+    this.tempHp = Math.max(this.tempHp, SHIELD_TEMP_HP);
+    log.push(`Pocao de escudo! +${SHIELD_TEMP_HP} HP temporario.`, "good");
+  }
+
+  tryUseAgilityPotion(): void {
+    const { progress, log } = this.ctx;
+    if (progress.potionsAgility <= 0) { log.push("Sem pocoes de agilidade.", "bad"); return; }
+    progress.potionsAgility -= 1;
+    this.agilityTurns = AGILITY_TURNS;
+    if (this.rollCooldownTurns > 0) this.rollCooldownTurns = Math.min(this.rollCooldownTurns, this.rollCooldownBase);
+    log.push(`Pocao de agilidade! Roll reduzido por ${AGILITY_TURNS} turnos.`, "good");
+  }
+}

@@ -89,6 +89,81 @@ Estado atual: Fases 0–10 concluídas. 195 testes passando.
 | 14.6 | **Novas poções** | Fúria (+ATK por 5 turnos), Escudo (HP temporário fixo), Agilidade (reduz cooldown de rolamento por 3 turnos), Tanque (+DEF por 5 turnos). Tamanhos P/M/G com doses diferentes. |
 | 14.7 | **Artefatos** | Encontrados na sala de artefato (Fase 13.9). Exemplos: +20% ATK permanente; upgrade de tier na arma equipada; dispara 1 flecha aleatória a cada 5 turnos do player. Limite de 2 ativos por run. |
 
+**Status 2026-04-26:** Fase 14 concluida no jogo. Ver `log.md` para o resumo final e validacao.
+
+---
+
+## Fase 14.X — Melhorias Urgentes de Gameplay (Pós-Fase 14)
+
+> Correções e refinamentos identificados em testes. **Devem ser implementadas antes da Fase 15** pois tocam no loop central de combate, geração de andares e bosses.
+
+### 14.X.A — Correções visuais
+
+| # | Item | Detalhe |
+|---|------|---------|
+| 14.X.A.1 | **Centralizar sprites de inimigos** | Inimigos maiores (orc 1.15×, troll 1.30×, lich 1.25×, dragão 1.50×) estão deslocados para direita/baixo. Corrigir aplicando offset de `setOrigin(0)` → posicionar pelo centro do tile (`setOrigin(0.5)` + `x += TILE_SIZE/2`). |
+| 14.X.A.2 | **Tocha ilumina área ao redor** | Tocha atualmente expande visão apenas 1 tile adjacente. Aumentar para raio 2–3 tiles. Também mudar a cor do fog próximo à tocha para amarelo-quente. |
+| 14.X.A.3 | **Minimapa permanente na HUD** | Pequeno minimapa no canto inferior-direito (60×36 px a ~3 px/tile) sempre visível, sem precisar pressionar [M]. O [M] continua abrindo o mapa em tela cheia. |
+| 14.X.A.4 | **Buffs ativos em tempo real** | Substituir contagem de turnos de buff por tempo em segundos (ex: "ATK+3 (4.2s)"). Buff decrementa por `dt` no `update()` em vez de por ação do player. |
+| 14.X.A.5 | **Diferenciação visual de entidades** | Itens no chão com borda circular (usar `arc` no Graphics em vez de `fillRect`). Inimigos mantêm quadrado. Caixas recebem `#` com borda colorida por conteúdo estimado. |
+
+### 14.X.B — Itens, Loot e Loja
+
+| # | Item | Detalhe |
+|---|------|---------|
+| 14.X.B.1 | **Proteção de slot contra downgrade** | Ao coletar item pior que o equipado (ex: adaga com espada equipada), exibir aviso "Você já tem item melhor" e não equipar automaticamente. Colocar no inventário ou ignorar. |
+| 14.X.B.2 | **Caixas dropam apenas poções** | Remover armas/armaduras do pool de loot de caixas. Manter apenas `potion_hp`, `potion_fury`, `potion_tank`. |
+| 14.X.B.3 | **Novas poções podem dropar em caixas** | `potion_fury` e `potion_tank` aparecem no loot de caixas (probabilidade menor que `potion_hp`). |
+| 14.X.B.4 | **Poção de cura com cura fixa** | Remover qualquer scaling de cura da `potion_hp`. Cura sempre exatamente 8 HP. |
+| 14.X.B.5 | **Estoque múltiplo na loja** | Mercador pode ter 2–3 unidades do mesmo consumível (ex: "Poção de cura ×3 — 18 ouro"). Compra toda a pilha de uma vez ou por unidade. |
+| 14.X.B.6 | **Preços da loja aumentados** | Já implementado (+50% em todos os itens). Manter a nova tabela. |
+
+### 14.X.C — Geração de Salas
+
+| # | Item | Detalhe |
+|---|------|---------|
+| 14.X.C.1 | **Salas especiais sem inimigos** | Fonte, tesouro e comerciante nunca geram inimigos. Tamanho mínimo garantido de 6×6. Já parcialmente implementado nos `skipRooms`, mas precisa garantir salas sem mobs. |
+| 14.X.C.2 | **Fonte como lago 3×3** | Em vez de 1 prop tile, gerar 9 props de água (`"fountain"`) formando um bloco 3×3. Player interage pisando em qualquer tile do lago. |
+| 14.X.C.3 | **Comerciante em barraca 2×2** | Adicionar 4 props de `"merchant_tent"` formando 2×2 ao redor do NPC. Apenas decorativo; interação continua ao pisar no tile central. |
+| 14.X.C.4 | **Salas com mobs sem loot de chão** | Remover spawn de itens nas salas que contêm inimigos. Itens de chão só aparecem em salas de tesouro. Caixas e tochas permanecem. |
+| 14.X.C.5 | **Sala de boss com fonte garantida** | Todo andar com boss (depth % 5 === 0) gera uma sala de fonte adjacente à sala do boss — para o player se preparar antes do combate. |
+| 14.X.C.6 | **Saída só aparece ao matar boss** | Em andares de boss, o tile EXIT não existe no mapa até o boss morrer. Ao morrer, um tile EXIT aparece no centro da sala do boss com efeito de partículas. |
+
+### 14.X.D — Balanceamento de Combate
+
+| # | Item | Detalhe |
+|---|------|---------|
+| 14.X.D.1 | **Ataque melee do player sem colisão** | Player não deve tomar dano de colisão ao se mover para tile do inimigo. O "bump" realiza o ataque do player SEM contra-ataque imediato — inimigo responde no seu próprio timer. |
+| 14.X.D.2 | **Cooldown inicial de inimigos menor** | Inimigos atualmente levam até 1 ciclo completo para atacar ao entrar na sala. Reduzir o cooldown inicial para 0.1–0.3 s (atualmente até 1.0 s staggered). |
+| 14.X.D.3 | **Scaling de HP/dano por andar** | Inimigos comuns ganham +10% HP e +5% ATK a cada 3 andares. Bosses escalam separadamente (ver 14.X.E). |
+| 14.X.D.4 | **HP base aumentado** | Goblin: 6→10. Orc: 14→20. Troll: 20→30. Skeleton: 8→12. (Bosses ver 14.X.E.) |
+| 14.X.D.5 | **Pausa total nos overlays** | `tickEnemies` não roda enquanto `shopMode`, `fountainMode`, `inventoryMode` ou `mapMode` estiver ativo. Player tem tempo para pensar sem pressão. |
+| 14.X.D.6 | **Patrulha de inimigos** | Quando player está fora do `sightRange`, inimigo caminha aleatoriamente dentro da própria sala (bounce nas paredes) em vez de ficar parado. Ao ver o player, muda para modo de perseguição. |
+
+### 14.X.E — Bosses Revisados
+
+#### Lich (depth % 10 === 5)
+
+| # | Mudança | Detalhe |
+|---|---------|---------|
+| 14.X.E.1 | **HP base elevado** | Lich no depth 5: HP 30→300. Escala +50% HP por depth adicional (depth 15 = 450, depth 25 = 675). |
+| 14.X.E.2 | **Teleporte imediato à fase 2** | Ao atingir 50% HP, o Lich teleporta instantaneamente (sem cooldown) para posição aleatória da sala. |
+| 14.X.E.3 | **Fuga ativa do player** | Em fase 1, o Lich prioriza se afastar do player (move em direção oposta) enquanto invoca. Em fase 2, mantém distância mas atira projéteis. |
+| 14.X.E.4 | **Invocação dupla** | Invoca 2 esqueletos por ação de summon (em tiles adjacentes livres). Limite de 10 esqueletos ativos simultaneamente. |
+| 14.X.E.5 | **Cooldown de ataques reduzido** | Cooldown do Lich: 0.90 s → 0.55 s em fase 2. Cooldown especial: de 5 → 3 turnos em fase 2. |
+| 14.X.E.6 | **Novos padrões fase 1** | Adicionar action `"spread"`: projéteis em 4 direções diagonais simultâneos (telegrafado, 0.8 s). |
+| 14.X.E.7 | **Novos padrões fase 2** | Adicionar action `"curse"`: AOE de 5 tiles de raio + lentidão (player cooldown ×1.5 por 3 turnos). |
+
+#### Dragão (depth % 10 === 0)
+
+| # | Mudança | Detalhe |
+|---|---------|---------|
+| 14.X.E.8 | **HP base elevado** | Dragão no depth 10: HP 50→500. Escala +60% HP por depth adicional. |
+| 14.X.E.9 | **Movimento contínuo agressivo** | Dragão se move em direção ao player a cada tick (cooldown 0.6 s). Para ocasionalmente para soltar fogo. |
+| 14.X.E.10 | **Fogo persistente no tile** | Após o ataque de fôlego, os tiles atingidos ficam em chamas por 10 s. Qualquer entidade que passar recebe 2 de dano (check por segundo). |
+| 14.X.E.11 | **Fase 2 a 66% HP — Ataque de sala** | Ao atingir 66% HP, o Dragão recua para centro da sala e executa 3 padrões de área em sequência (1,5 s cada, telegrafados): (a) colunas alternadas, (b) linhas alternadas, (c) xadrez. |
+| 14.X.E.12 | **Ataque de voo** | Nova action `"divebomb"`: Dragão anuncia voo (0.8 s de carga), depois move-se em linha reta cruzando 5 tiles, causando dano em todos os tiles do trajeto. |
+
 ---
 
 ## Fase 15 — Novos Inimigos, Bosses e Balanceamento

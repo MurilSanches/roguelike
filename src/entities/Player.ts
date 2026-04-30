@@ -5,6 +5,7 @@ import type { Stats } from "./Stats";
 
 export const PLAYER_TURN_COOLDOWN = 0.12;
 const LERP_SPEED = 16;
+const TRANSIT_THRESHOLD = 0.05;
 
 export interface Direction {
   x: -1 | 0 | 1;
@@ -47,6 +48,11 @@ export class Player extends Actor {
     const t = 1 - Math.exp(-LERP_SPEED * dt);
     this.renderPos.x = lerp(this.renderPos.x, this.gridPos.x, t);
     this.renderPos.y = lerp(this.renderPos.y, this.gridPos.y, t);
+    if (this.inTransit) {
+      const dx = Math.abs(this.renderPos.x - this.gridPos.x);
+      const dy = Math.abs(this.renderPos.y - this.gridPos.y);
+      if (dx + dy < TRANSIT_THRESHOLD) this.inTransit = false;
+    }
 
     return action;
   }

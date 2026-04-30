@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
 import { SoundSystem } from "../audio/SoundSystem";
+import { getTheme } from "../config/floorTheme";
 import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
 import type { Action } from "../core/Action";
@@ -11,6 +12,7 @@ import { rollTier } from "../entities/loot";
 import { Player } from "../entities/Player";
 import { createProgress, type PlayerProgress } from "../entities/PlayerProgress";
 import { roomCenter, roomContains } from "../world/Room";
+import { getBossDisplayName } from "../entities/spawnBoss";
 import { PhaserInputAdapter } from "../input/PhaserInputAdapter";
 import {
   ARROW_PICKUP_COUNT,
@@ -175,7 +177,7 @@ export class GameScene extends Phaser.Scene {
     const audioCtx = (this.sound as Phaser.Sound.WebAudioSoundManager).context;
     this.sounds = new SoundSystem(audioCtx);
     this.sounds.setVolume(loadVolume());
-    this.sounds.startAmbient();
+    this.sounds.startAmbient(getTheme(this.depth));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.sounds.stopAmbient());
 
     this.keyQ     = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
@@ -201,12 +203,11 @@ export class GameScene extends Phaser.Scene {
     this.hud = new GameHUD(this);
     this.hud.build();
 
-    if (this.depth % 10 === 0) {
-      this.log.push(`Andar ${this.depth}. O DRAGÃO aguarda...`, "death");
-    } else if (this.depth % 5 === 0) {
-      this.log.push(`Andar ${this.depth}. O LICH aguarda...`, "death");
+    const bossName = getBossDisplayName(this.depth);
+    if (bossName) {
+      this.log.push(`Andar ${this.depth}. ${bossName} aguarda...`, "death");
     } else {
-      this.log.push(`Andar ${this.depth}. Cuidado com os goblins.`, "info");
+      this.log.push(`Andar ${this.depth}. Explore com cautela.`, "info");
     }
     this.cameras.main.startFollow(this.playerGO, true, 0.1, 0.1);
     if (this.depth % 5 === 0) {
@@ -483,6 +484,7 @@ export class GameScene extends Phaser.Scene {
 
     this.hud.update({
       depth: this.depth,
+      themeName: getTheme(this.depth).name,
       player: this.player,
       progress: this.progress,
       enemies: this.enemies,
@@ -704,7 +706,7 @@ export class GameScene extends Phaser.Scene {
 
 
   private drawMapOverlay(): void {
-    drawMapOverlay(this.mapGfx, this.floor, this.enemies, this.player);
+    drawMapOverlay(this.mapGfx, this.floor, this.enemies, this.player, getTheme(this.depth));
   }
 
   private drawMiniMap(): void {
