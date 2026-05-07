@@ -8,7 +8,7 @@ import {
   TANK_DEF,
   TANK_SECONDS,
 } from "../config/gameConstants";
-import { bootsRollReduction, ITEM_HEAL_AMOUNT } from "../entities/Item";
+import { bootsRollReduction, potionHealAmount } from "../entities/Item";
 import { PLAYER_TURN_COOLDOWN } from "../entities/Player";
 import type { Player } from "../entities/Player";
 import type { PlayerProgress } from "../entities/PlayerProgress";
@@ -29,6 +29,13 @@ export class BuffSystem {
   hexTurns          = 0;
   tempHp            = 0;
   rollCooldownTurns = 0;
+  // ── fase 2B status effects ───────────────────────────────────────────────
+  stunnedTurns   = 0;  // cannot act
+  fearedTurns    = 0;  // forced to move away from enemy
+  rigidityTurns  = 0;  // next N moves each cost 2 turns
+  stiffnessTurns = 0;  // all moves cost 2 turns
+  defDebuffTurns = 0;
+  defDebuffAmt   = 0;
 
   private ctx: BuffSystemContext;
 
@@ -39,11 +46,13 @@ export class BuffSystem {
   get rollCooldownBase(): number {
     const equipped = this.ctx.progress.equipped;
     const agilityBonus = this.agilityTurns > 0 ? 1 : 0;
-    return Math.max(1, ROLL_COOLDOWN_TURNS - bootsRollReduction(equipped.boots, equipped.bootsTier) - agilityBonus);
+    const classBonus = this.ctx.progress.classId === "bandoleiro" ? 1 : 0;
+    return Math.max(1, ROLL_COOLDOWN_TURNS - bootsRollReduction(equipped.boots, equipped.bootsTier) - agilityBonus - classBonus);
   }
 
   get actionCooldown(): number {
-    return this.slowTurns > 0 ? PLAYER_TURN_COOLDOWN * LICH_CURSE_SLOW_MULT : PLAYER_TURN_COOLDOWN;
+    const base = this.slowTurns > 0 ? PLAYER_TURN_COOLDOWN * LICH_CURSE_SLOW_MULT : PLAYER_TURN_COOLDOWN;
+    return (this.rigidityTurns > 0 || this.stiffnessTurns > 0) ? base * 2 : base;
   }
 
   tick(dt: number): void {
@@ -61,6 +70,7 @@ export class BuffSystem {
         this.ctx.log.push("O buff de DEF expirou.", "info");
       }
     }
+    this.tickDefDebuff(dt);
   }
 
   advanceSlowTurn(): void {
@@ -83,6 +93,10 @@ export class BuffSystem {
   }
 
   applyCurse(turns: number): void {
+    if (this.ctx.progress.relics.includes("relic_stone_heart")) {
+      this.ctx.log.push("Coracao de Pedra: imune a lentidao!", "good");
+      return;
+    }
     this.slowTurns = Math.max(this.slowTurns, turns);
   }
 
@@ -109,7 +123,7 @@ export class BuffSystem {
     if (progress.potions <= 0) { log.push("Sem poções.", "bad"); return; }
     if (player.stats.hp >= player.stats.maxHp) { log.push("HP já está cheio.", "info"); return; }
     progress.potions -= 1;
-    const healed = healStats(player.stats, ITEM_HEAL_AMOUNT.potion_hp);
+    const healed = healStats(player.stats, potionHealAmount(progress.depth));
     log.push(`Você bebe uma poção. +${healed} HP.`, "good");
   }
 
@@ -147,4 +161,72 @@ export class BuffSystem {
     if (this.rollCooldownTurns > 0) this.rollCooldownTurns = Math.min(this.rollCooldownTurns, this.rollCooldownBase);
     log.push(`Pocao de agilidade! Roll reduzido por ${AGILITY_TURNS} turnos.`, "good");
   }
+
+  // ── fase 2B ─────────────────────────────────────────────────────────────
+
+  applyStun(turns: number): void {
+    this.stunnedTurns = Math.max(this.stunnedTurns, turns);
+    this.ctx.log.push(`Você está atordoado por ${turns} turno(s)!`, "bad");
+  }
+
+  applyFear(turns: number): void {
+    this.fearedTurns = Math.max(this.fearedTurns, turns);
+    this.ctx.log.push(`Você está com medo! Força recuada por ${turns} turno(s)!`, "bad");
+  }
+
+  applyRigidity(turns: number): void {
+    this.rigidityTurns = Math.max(this.rigidityTurns, turns);
+    this.ctx.log.push("Rigidez! Próximos movimentos custam 2 turnos.", "bad");
+  }
+
+  applyStiffness(turns: number): void {
+    this.stiffnessTurns = Math.max(this.stiffnessTurns, turns);
+    this.ctx.log.push(`Campo de rigidez! Todos os movimentos custam 2 turnos por ${turns} turnos.`, "bad");
+  }
+
+  applyDefDebuff(amount: number, turns: number): void {
+    if (this.defDebuffTurns > 0) this.ctx.player.stats.defense += this.defDebuffAmt;
+    this.defDebuffAmt = amount;
+    this.defDebuffTurns = turns;
+    this.ctx.player.stats.defense = Math.max(0, this.ctx.player.stats.defense - amount);
+    this.ctx.log.push(`DEF -${amount} por ${turns} turnos!`, "bad");
+  }
+
+  advanceStunnedTurn(): void {
+    if (this.stunnedTurns <= 0) return;
+    this.stunnedTurns--;
+    if (this.stunnedTurns === 0) this.ctx.log.push("O atordoamento acabou.", "info");
+  }
+
+  advanceFearedTurn(): void {
+    if (this.fearedTurns <= 0) return;
+    this.fearedTurns--;
+    if (this.fearedTurns === 0) this.ctx.log.push("Você para de ter medo.", "info");
+  }
+
+  advanceRigidityTurn(): void {
+    if (this.rigidityTurns <= 0) return;
+    this.rigidityTurns--;
+  }
+
+  advanceStiffnessTurn(): void {
+    if (this.stiffnessTurns <= 0) return;
+    this.stiffnessTurns--;
+    if (this.stiffnessTurns === 0) this.ctx.log.push("O campo de rigidez desapareceu.", "info");
+  }
+
+  tickDefDebuff(dt: number): void {
+    if (this.defDebuffTurns <= 0) return;
+    this.defDebuffTurns = Math.max(0, this.defDebuffTurns - dt);
+    if (this.defDebuffTurns === 0) {
+      this.ctx.player.stats.defense += this.defDebuffAmt;
+      this.defDebuffAmt = 0;
+      this.ctx.log.push("O debuff de DEF expirou.", "info");
+    }
+  }
+
+  get isStunned(): boolean { return this.stunnedTurns > 0; }
+  get isFeared():  boolean { return this.fearedTurns > 0; }
+  get isRigid():   boolean { return this.rigidityTurns > 0; }
+  get isStiff():   boolean { return this.stiffnessTurns > 0; }
 }

@@ -10,6 +10,7 @@ export interface AIContext {
   isWalkable: (x: number, y: number) => boolean;
   isBlockedByActor: (x: number, y: number) => boolean;
   rangedRange?: number;
+  allyPositions?: readonly Vec2[];
 }
 
 const DIRS: ReadonlyArray<readonly [number, number]> = [
@@ -160,6 +161,7 @@ export interface LichAIContext extends AIContext {
   maxHp: number;
   phase: number;
   specialCooldown: number;
+  phylacterySpawned: boolean;
   nearbyFree: (x: number, y: number) => Vec2 | null;
   teleportTarget: () => Vec2 | null;
 }
@@ -173,23 +175,33 @@ export interface DragonAIContext extends AIContext {
 }
 
 export const decideDragon = (ctx: DragonAIContext): Action => {
-  if (isAdjacent(ctx.self, ctx.player)) {
-    if (ctx.phase >= 2 && ctx.specialCooldown === 0) {
+  const dist = manhattan(ctx.self, ctx.player);
+  const cd0 = ctx.specialCooldown === 0;
+  const hasLos = hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable);
+
+  if (ctx.phase === 3 && cd0) {
+    return { kind: "meteor_rain" };
+  }
+  if (ctx.phase === 3 && dist <= ctx.sightRange && hasLos) {
+    if (cd0) return { kind: "dragon_roar" };
+  }
+  if (ctx.phase >= 2) {
+    if (isAdjacent(ctx.self, ctx.player) && cd0) {
       return { kind: "tail_sweep", target: { x: ctx.player.x, y: ctx.player.y } };
     }
+    if (cd0 && dist <= 6 && hasLos) {
+      if (dist > 2) return { kind: "charge", target: { x: ctx.player.x, y: ctx.player.y } };
+      return { kind: "inferno", radius: 5 };
+    }
+  }
+  if (isAdjacent(ctx.self, ctx.player)) {
+    const dir = { x: Math.sign(ctx.player.x - ctx.self.x), y: Math.sign(ctx.player.y - ctx.self.y) };
+    if (cd0) return { kind: "claw_rake", dir };
     return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
   }
-  if (ctx.specialCooldown === 0) {
-    const dist = manhattan(ctx.self, ctx.player);
-    if (
-      dist <= ctx.sightRange &&
-      hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)
-    ) {
-      if (ctx.phase >= 2 && dist > 2) {
-        return { kind: "charge", target: { x: ctx.player.x, y: ctx.player.y } };
-      }
-      return { kind: "breath", target: { x: ctx.player.x, y: ctx.player.y } };
-    }
+  if (cd0 && dist <= ctx.sightRange && hasLos) {
+    if (dist <= 3 && ctx.phase === 1) return { kind: "wing_gust" };
+    return { kind: "breath", target: { x: ctx.player.x, y: ctx.player.y } };
   }
   return decideGoblin(ctx);
 };
@@ -197,41 +209,46 @@ export const decideDragon = (ctx: DragonAIContext): Action => {
 export const decideLich = (ctx: LichAIContext): Action => {
   const dist = manhattan(ctx.self, ctx.player);
   const hasLos = hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable);
+  const cd0 = ctx.specialCooldown === 0;
 
-  if (ctx.phase === 1) {
-    if (ctx.specialCooldown === 0) {
-      if (dist <= 5 && hasLos) {
-        return { kind: "spread" };
-      }
-      const pos = ctx.nearbyFree(ctx.self.x, ctx.self.y);
-      if (pos) return { kind: "summon", pos };
-      return { kind: "bone_barrier" };
+  if (ctx.phase === 3) {
+    if (cd0) {
+      if (!ctx.phylacterySpawned) return { kind: "phylactery_spawn" };
+      if (dist <= 3 && hasLos) return { kind: "triple_cast" };
+      if (dist <= 5 && hasLos) return { kind: "bone_prison" };
+      return { kind: "aoe", radius: 3 };
     }
-    if (dist <= ctx.sightRange) {
-      const flee = fleeStep(ctx);
-      if (flee) return flee;
-    }
+    if (dist <= ctx.sightRange) { const f = fleeStep(ctx); if (f) return f; }
+    return { kind: "wait" };
   }
 
-  // Phase 2 special abilities
-  if (ctx.phase >= 2 && ctx.specialCooldown === 0) {
-    // Teleport when HP drops below 30%
-    if (ctx.hp < ctx.maxHp * 0.3) {
-      const pos = ctx.teleportTarget();
-      if (pos) return { kind: "teleport", pos };
+  if (ctx.phase === 2) {
+    if (cd0) {
+      if (ctx.hp < ctx.maxHp * 0.3) {
+        const pos = ctx.teleportTarget();
+        if (pos) return { kind: "teleport", pos };
+      }
+      const t2 = ctx.nearbyFree(ctx.self.x, ctx.self.y);
+      if (hasLos && dist <= 6) return { kind: "soul_rip", target: { x: ctx.player.x, y: ctx.player.y } };
+      if (t2) { const t1 = { x: ctx.player.x, y: ctx.player.y }; return { kind: "death_coil", t1, t2 }; }
+      if (hasLos && dist <= 3) return { kind: "hex" };
+      if (hasLos && dist <= 5) return { kind: "necro_surge" };
+      return { kind: "curse", radius: 5 };
     }
-    if (hasLos) {
-      if (dist <= 3) return { kind: "hex" };
-      if (dist <= 5) return { kind: "curse", radius: 5 };
-    }
+    if (dist <= ctx.sightRange) { const f = fleeStep(ctx); if (f) return f; }
+    return { kind: "wait" };
+  }
+
+  // Phase 1
+  if (cd0) {
+    if (hasLos && dist <= 5) return { kind: "spread" };
+    if (hasLos && dist <= 3) return { kind: "frost_nova", radius: 3 };
+    if (hasLos && dist <= 6) return { kind: "soul_rip", target: { x: ctx.player.x, y: ctx.player.y } };
     const pos = ctx.nearbyFree(ctx.self.x, ctx.self.y);
     if (pos) return { kind: "summon", pos };
-    return { kind: "aoe", radius: 3 };
+    return { kind: "bone_barrier" };
   }
-  if (ctx.phase >= 2 && dist <= ctx.sightRange) {
-    const flee = fleeStep(ctx);
-    if (flee) return flee;
-  }
+  if (dist <= ctx.sightRange) { const f = fleeStep(ctx); if (f) return f; }
   return decideGoblin(ctx);
 };
 
@@ -268,11 +285,15 @@ export interface NecromancerAIContext extends AIContext {
 
 export const NECROMANCER_SPECIAL_COOLDOWN = 4;
 
-/** Necromancer — revives nearby corpse when cooldown ready, else approaches. */
+/** Necromancer — revives nearby corpse; else curse_hex at dist<=4; else approaches. */
 export const decideNecromancer = (ctx: NecromancerAIContext): Action => {
   if (ctx.specialCooldown === 0) {
     const corpse = ctx.nearbyCorpse(ctx.self.x, ctx.self.y, ctx.sightRange);
     if (corpse) return { kind: "revive", pos: { x: corpse.x, y: corpse.y }, enemyKind: corpse.kind };
+    const dist = manhattan(ctx.self, ctx.player);
+    if (dist <= 4 && hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      return { kind: "curse_hex" };
+    }
   }
   return decideGoblin(ctx);
 };
@@ -281,18 +302,33 @@ export interface GoblinKingAIContext extends AIContext {
   specialCooldown: number;
   phase: number;
   nearbyFree: (x: number, y: number) => Vec2 | null;
+  frenzyTurns: number;
 }
 
 export const GOBLIN_KING_SPECIAL_COOLDOWN = 3;
 
 export const decideGoblinKing = (ctx: GoblinKingAIContext): Action => {
-  if (ctx.specialCooldown === 0) {
-    if (ctx.phase >= 2) {
-      const dist = manhattan(ctx.self, ctx.player);
-      if (dist > 1 && dist <= 5) {
-        return { kind: "rush", target: { x: ctx.player.x, y: ctx.player.y } };
-      }
+  const dist = manhattan(ctx.self, ctx.player);
+  const cd0 = ctx.specialCooldown === 0;
+
+  if (ctx.phase === 3 && cd0) {
+    // Phase 3: frenzy > sacrifice > double_strike > mine_field > summon
+    if (ctx.frenzyTurns <= 0) return { kind: "frenzy" };
+    return { kind: "sacrifice" };
+  }
+  if (ctx.phase >= 2 && cd0) {
+    if (dist > 1 && dist <= 5 && hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      return { kind: "double_strike", target: { x: ctx.player.x, y: ctx.player.y } };
     }
+    return { kind: "mine_field" };
+  }
+  if (cd0) {
+    if (dist > 1 && dist <= 6 && hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      return { kind: "rock_throw", target: { x: ctx.player.x, y: ctx.player.y } };
+    }
+    const allies = ctx.allyPositions?.length ?? 0;
+    if (allies > 0) return { kind: "war_cry" };
+    if (dist > 1 && dist <= 5) return { kind: "rush", target: { x: ctx.player.x, y: ctx.player.y } };
     const pos = ctx.nearbyFree(ctx.self.x, ctx.self.y);
     if (pos) return { kind: "summon", pos, enemyKind: "goblin" };
   }
@@ -302,28 +338,36 @@ export const decideGoblinKing = (ctx: GoblinKingAIContext): Action => {
 export interface OrcKingAIContext extends AIContext {
   specialCooldown: number;
   phase: number;
+  hp: number;
+  maxHp: number;
+  adrenRushUsed: boolean;
+  callToArmsUsed: boolean;
 }
 
 export const ORC_KING_SPECIAL_COOLDOWN = 3;
 
 export const decideOrcKing = (ctx: OrcKingAIContext): Action => {
-  if (isAdjacent(ctx.self, ctx.player)) {
-    if (ctx.specialCooldown === 0) {
-      return { kind: "aoe", radius: 2 };
-    }
-    return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
+  const dist = manhattan(ctx.self, ctx.player);
+  const cd0 = ctx.specialCooldown === 0;
+  const hasLos = hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable);
+
+  if (ctx.phase === 3 && cd0) {
+    if (!ctx.callToArmsUsed) return { kind: "call_to_arms" };
+    return { kind: "rampage" };
   }
-  if (ctx.specialCooldown === 0) {
-    const dist = manhattan(ctx.self, ctx.player);
-    if (dist <= ctx.sightRange && dist > 1) {
-      if (hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
-        if (ctx.phase >= 2 && dist > 3) {
-          return { kind: "charge", target: { x: ctx.player.x, y: ctx.player.y } };
-        }
-        if (dist <= 4) return { kind: "aoe", radius: 2 };
-      }
-    }
+  if (ctx.phase >= 2 && cd0) {
+    if (!ctx.adrenRushUsed && ctx.hp < ctx.maxHp * 0.4) return { kind: "adrenaline_rush" };
+    if (dist > 3 && hasLos) return { kind: "charge", target: { x: ctx.player.x, y: ctx.player.y } };
+    const dir = { x: Math.sign(ctx.player.x - ctx.self.x), y: Math.sign(ctx.player.y - ctx.self.y) };
+    if (isAdjacent(ctx.self, ctx.player)) return { kind: "cleave_arc", dir };
+    if (dist <= 5 && hasLos) return { kind: "ground_shatter" };
   }
+  if (cd0) {
+    if (isAdjacent(ctx.self, ctx.player)) return { kind: "aoe", radius: 2 };
+    if (dist <= 6 && hasLos) return { kind: "hurl_boulder", target: { x: ctx.player.x, y: ctx.player.y } };
+    return { kind: "summon_orcs" };
+  }
+  if (isAdjacent(ctx.self, ctx.player)) return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
   return decideGoblin(ctx);
 };
 
@@ -335,26 +379,49 @@ export interface TrollKingAIContext extends AIContext {
 export const TROLL_KING_SPECIAL_COOLDOWN = 3;
 
 export const decideTrollKing = (ctx: TrollKingAIContext): Action => {
-  if (isAdjacent(ctx.self, ctx.player)) {
-    if (ctx.phase >= 2 && ctx.specialCooldown === 0) {
-      return { kind: "radial" };
-    }
-    return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
+  const dist = manhattan(ctx.self, ctx.player);
+  const cd0 = ctx.specialCooldown === 0;
+
+  if (ctx.phase === 3 && cd0) {
+    if (dist <= 4) return { kind: "earth_spike_floor" };
+    return { kind: "giant_stomp" };
   }
+  if (ctx.phase >= 2 && cd0) {
+    if (dist >= 3) return { kind: "boulder_roll", dir: { x: Math.sign(ctx.player.x - ctx.self.x), y: Math.sign(ctx.player.y - ctx.self.y) } };
+    return { kind: "earthquake" };
+  }
+  if (cd0) {
+    if (isAdjacent(ctx.self, ctx.player)) return { kind: "radial" };
+    const dir = { x: Math.sign(ctx.player.x - ctx.self.x), y: Math.sign(ctx.player.y - ctx.self.y) };
+    if (dist <= 4) return { kind: "tree_smash", dir };
+    return { kind: "war_cry_troll" };
+  }
+  if (isAdjacent(ctx.self, ctx.player)) return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
   return decideGoblin(ctx);
 };
 
 export interface GhostKingAIContext extends AIContext {
   specialCooldown: number;
   phase: number;
+  wraithCharged: boolean;
 }
 
 export const GHOST_KING_SPECIAL_COOLDOWN = 3;
 
 export const decideGhostKing = (ctx: GhostKingAIContext): Action => {
   const dist = manhattan(ctx.self, ctx.player);
-  if (ctx.specialCooldown === 0 && dist <= 4) {
-    return { kind: "haunt", radius: 2 };
+  const cd0 = ctx.specialCooldown === 0;
+
+  if (ctx.phase === 3 && cd0) {
+    if (dist <= 6) return { kind: "wraithform" };
+    return { kind: "banshee_shriek", radius: 5 };
+  }
+  if (ctx.phase >= 2 && cd0) {
+    if (dist <= 4) return { kind: "soul_drain", target: { x: ctx.player.x, y: ctx.player.y } };
+    return { kind: "wail_aoe", radius: 3 };
+  }
+  if (cd0 && dist <= 4) {
+    return { kind: "haunt", radius: ctx.wraithCharged ? 4 : 2 };
   }
   return decideGhost(ctx);
 };
@@ -472,12 +539,27 @@ export interface JiangshiAIContext extends AIContext {
 
 export const JIANGSHI_SPECIAL_COOLDOWN = 3;
 
-/** Jiangshi — jumps 3 tiles toward player; freezes in bright light (invuln handled in EnemyAI). */
+/** Jiangshi — 3 phases; freezes in bright light. */
 export const decideJiangshi = (ctx: JiangshiAIContext): Action => {
   if (ctx.selfInLight) return { kind: "wait" };
   const dist = manhattan(ctx.self, ctx.player);
-  if (ctx.specialCooldown === 0 && dist > 1 && dist <= ctx.sightRange) {
-    return { kind: "jump_attack", target: { x: ctx.player.x, y: ctx.player.y } };
+  const cd0 = ctx.specialCooldown === 0;
+
+  if (ctx.phase === 3 && cd0) {
+    if (dist <= 5) return { kind: "blood_nova", radius: 4 };
+    return { kind: "stiffness_field" };
+  }
+  if (ctx.phase >= 2 && cd0) {
+    if (dist <= 5 && hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      return { kind: "blood_missile", target: { x: ctx.player.x, y: ctx.player.y } };
+    }
+    return { kind: "summon_jiangshi_action" };
+  }
+  if (cd0) {
+    if (isAdjacent(ctx.self, ctx.player)) return { kind: "qi_drain" };
+    if (dist > 1 && dist <= ctx.sightRange) {
+      return { kind: "hop_combo", target: { x: ctx.player.x, y: ctx.player.y } };
+    }
   }
   if (isAdjacent(ctx.self, ctx.player)) {
     return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
@@ -492,18 +574,31 @@ export interface KunAIContext extends AIContext {
 
 export const KUN_SPECIAL_COOLDOWN = 4;
 
-/** Kun — fires line waves in cardinal directions; melee when adjacent. */
+/** Kun — 3-phase boss: waves → tidal attacks → apocalypse tier. */
 export const decideKun = (ctx: KunAIContext): Action => {
+  const dist = manhattan(ctx.self, ctx.player);
+  const cd0 = ctx.specialCooldown === 0;
+  const dx = Math.sign(ctx.player.x - ctx.self.x);
+  const dy = Math.sign(ctx.player.y - ctx.self.y);
+  const dir = Math.abs(dx) >= Math.abs(dy)
+    ? { x: dx === 0 ? 1 : dx, y: 0 }
+    : { x: 0, y: dy === 0 ? 1 : dy };
+
+  if (ctx.phase === 3 && cd0) {
+    if (dist <= 4) return { kind: "abyssal_pull" };
+    return { kind: "tidal_apocalypse" };
+  }
+  if (ctx.phase >= 2 && cd0) {
+    return { kind: "tsunami", dir };
+  }
   if (isAdjacent(ctx.self, ctx.player)) {
     return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
   }
-  if (ctx.specialCooldown === 0) {
-    const dx = Math.sign(ctx.player.x - ctx.self.x);
-    const dy = Math.sign(ctx.player.y - ctx.self.y);
-    const dir = Math.abs(dx) >= Math.abs(dy)
-      ? { x: dx === 0 ? 1 : dx, y: 0 }
-      : { x: 0, y: dy === 0 ? 1 : dy };
-    return { kind: "wave", dir };
+  if (cd0) {
+    const roll = dist % 3;
+    if (roll === 0) return { kind: "tidal_pressure", radius: 3 };
+    if (roll === 1) return { kind: "wave", dir };
+    return { kind: "deep_current", dir };
   }
   return decideGoblin(ctx);
 };
@@ -519,35 +614,127 @@ export interface SunWukongAIContext extends AIContext {
 
 export const SUN_WUKONG_SPECIAL_COOLDOWN = 4;
 
-/** Sun Wukong — 3-phase: melee+summon(1), teleport+rush(2), transform(3). */
+/** Sun Wukong — 3-phase boss: summon+spin(1), clones+extend(2), havoc+golden_slam(3). */
 export const decideSunWukong = (ctx: SunWukongAIContext): Action => {
   const dist = manhattan(ctx.self, ctx.player);
+  const cd0 = ctx.specialCooldown === 0;
+  const dir = { x: Math.sign(ctx.player.x - ctx.self.x), y: Math.sign(ctx.player.y - ctx.self.y) };
 
-  if (ctx.phase === 1) {
-    if (ctx.specialCooldown === 0) {
-      const pos = ctx.nearbyFree(ctx.self.x, ctx.self.y);
-      if (pos) return { kind: "summon", pos, enemyKind: "goblin" };
-    }
-    if (isAdjacent(ctx.self, ctx.player)) {
-      return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
-    }
+  if (ctx.phase === 3 && cd0) {
+    if (dist >= 2) return { kind: "havoc" };
+    return { kind: "golden_staff_slam", radius: 4 };
   }
 
   if (ctx.phase === 2) {
-    if (ctx.specialCooldown === 0) {
+    if (cd0) {
       if (dist > 3) {
         const pos = ctx.teleportTarget();
         if (pos) return { kind: "teleport", pos };
       }
-      return { kind: "rush", target: { x: ctx.player.x, y: ctx.player.y } };
+      if (dist >= 2 && dist <= 6) {
+        return { kind: "staff_extend", dir };
+      }
+      return { kind: "clone_72" };
     }
   }
 
-  if (ctx.phase === 3 && ctx.specialCooldown === 0) {
-    return { kind: "transform" };
+  if (ctx.phase === 1) {
+    if (cd0) {
+      if (isAdjacent(ctx.self, ctx.player)) return { kind: "staff_spin" };
+      return { kind: "cloud_step" };
+    }
+    if (isAdjacent(ctx.self, ctx.player)) {
+      return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
+    }
+    if (cd0) {
+      const pos = ctx.nearbyFree(ctx.self.x, ctx.self.y);
+      if (pos) return { kind: "summon", pos, enemyKind: "goblin" };
+    }
   }
 
   return decideGoblin(ctx);
+};
+
+// ── fase 2: behavioral uniqueness ────────────────────────────────────────────
+
+export interface GoblinAIContext extends AIContext { specialCooldown: number }
+export const GOBLIN_DASH_COOLDOWN = 4;
+
+export const decideGoblinBehavior = (ctx: GoblinAIContext): Action => {
+  const dist = manhattan(ctx.self, ctx.player);
+  if (ctx.specialCooldown === 0 && dist >= 2 && dist <= 3) {
+    if (hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      return { kind: "dash_attack", target: { x: ctx.player.x, y: ctx.player.y } };
+    }
+  }
+  return decideGoblin(ctx);
+};
+
+export interface OrcAIContext extends AIContext { specialCooldown: number }
+export const ORC_SLAM_COOLDOWN = 3;
+
+export const decideOrc = (ctx: OrcAIContext): Action => {
+  if (isAdjacent(ctx.self, ctx.player) && ctx.specialCooldown === 0) {
+    return { kind: "knockback_slam", target: { x: ctx.player.x, y: ctx.player.y } };
+  }
+  return decideGoblin(ctx);
+};
+
+export interface TrollAIContext extends AIContext { specialCooldown: number; hp: number; maxHp: number }
+export const TROLL_STOMP_COOLDOWN = 5;
+
+export const decideTroll = (ctx: TrollAIContext): Action => {
+  if (ctx.hp < ctx.maxHp * 0.5 && ctx.specialCooldown === 0) {
+    return { kind: "ground_stomp" };
+  }
+  return decideGoblin(ctx);
+};
+
+export interface SkeletonAIContext extends AIContext { specialCooldown: number }
+export const SKELETON_SPEAR_COOLDOWN = 4;
+
+export const decideSkeleton = (ctx: SkeletonAIContext): Action => {
+  if (isAdjacent(ctx.self, ctx.player)) {
+    const flee = fleeStep(ctx);
+    if (flee) return flee;
+    return { kind: "attack", target: { x: ctx.player.x, y: ctx.player.y } };
+  }
+  const dist = manhattan(ctx.self, ctx.player);
+  if (ctx.specialCooldown === 0 && dist >= 3 && dist <= 5) {
+    if (hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      const dir = { x: Math.sign(ctx.player.x - ctx.self.x), y: Math.sign(ctx.player.y - ctx.self.y) };
+      return { kind: "bone_spear", dir };
+    }
+  }
+  return decideGoblin(ctx);
+};
+
+export interface ArcherAIContext extends AIContext { specialCooldown: number }
+export const ARCHER_SUPPRESSION_COOLDOWN = 4;
+
+export const decideArcher = (ctx: ArcherAIContext): Action => {
+  const dist = manhattan(ctx.self, ctx.player);
+  if (dist <= 2) {
+    const flee = fleeStep(ctx);
+    if (flee) return flee;
+  }
+  if (ctx.specialCooldown === 0 && dist >= 3 && dist <= 5) {
+    if (hasLineOfSight(ctx.self.x, ctx.self.y, ctx.player.x, ctx.player.y, ctx.isWalkable)) {
+      return { kind: "suppression", target: { x: ctx.player.x, y: ctx.player.y } };
+    }
+  }
+  return decideGoblin(ctx);
+};
+
+export interface GhostBehaviorAIContext extends AIContext { specialCooldown: number }
+export const GHOST_WAIL_COOLDOWN = 5;
+
+export const decideGhostBehavior = (ctx: GhostBehaviorAIContext): Action => {
+  const dist = manhattan(ctx.self, ctx.player);
+  if (ctx.specialCooldown === 0 && dist <= 3) {
+    return { kind: "wail", radius: 2 };
+  }
+  return decideGhost(ctx);
 };
 
 export const decideGoblin = (ctx: AIContext): Action => {
@@ -566,5 +753,22 @@ export const decideGoblin = (ctx: AIContext): Action => {
   }
   const step = bfsNextStep(ctx);
   if (!step) return { kind: "wait" };
+
+  // If BFS step is occupied by an ally, try adjacent alternatives closer to player
+  if (ctx.allyPositions?.some(a => a.x === step.x && a.y === step.y)) {
+    const sorted = DIRS.slice().sort((a, b) =>
+      manhattan({ x: ctx.self.x + a[0]!, y: ctx.self.y + a[1]! }, ctx.player) -
+      manhattan({ x: ctx.self.x + b[0]!, y: ctx.self.y + b[1]! }, ctx.player),
+    );
+    for (const [dx, dy] of sorted) {
+      const nx = ctx.self.x + dx!;
+      const ny = ctx.self.y + dy!;
+      if (!ctx.isWalkable(nx, ny)) continue;
+      if (ctx.isBlockedByActor(nx, ny)) continue;
+      if (ctx.allyPositions?.some(a => a.x === nx && a.y === ny)) continue;
+      return { kind: "move", dx, dy };
+    }
+  }
+
   return { kind: "move", dx: step.x - ctx.self.x, dy: step.y - ctx.self.y };
 };

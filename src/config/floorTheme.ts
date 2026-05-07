@@ -1,4 +1,14 @@
+import cursedGroundUrl from "../assets/tilesets/cursed_ground.png?url";
+import undeadGroundUrl from "../assets/tilesets/undead_ground.png?url";
+
 export type ThemeId = "goblin_cave" | "catacombs" | "china";
+
+export interface TilesheetConfig {
+  url: string;
+  cols: number;
+  floorFrame: number;
+  wallFrame: number;
+}
 
 export interface FloorTheme {
   id: ThemeId;
@@ -10,6 +20,7 @@ export interface FloorTheme {
   torchColor: number;
   ambientFreqs: readonly number[];
   ambientAmps: readonly number[];
+  tilesheet?: TilesheetConfig;
 }
 
 const GOBLIN_CAVE: FloorTheme = {
@@ -22,6 +33,12 @@ const GOBLIN_CAVE: FloorTheme = {
   torchColor: 0x1a0800,
   ambientFreqs: [55, 110, 165, 220],
   ambientAmps:  [0.50, 0.32, 0.18, 0.08],
+  tilesheet: {
+    url: cursedGroundUrl,
+    cols: 40,
+    floorFrame: 83,
+    wallFrame:  1748,
+  },
 };
 
 const CATACOMBS: FloorTheme = {
@@ -34,6 +51,12 @@ const CATACOMBS: FloorTheme = {
   torchColor: 0x060618,
   ambientFreqs: [82, 110, 146, 195],
   ambientAmps:  [0.45, 0.28, 0.14, 0.06],
+  tilesheet: {
+    url: undeadGroundUrl,
+    cols: 26,
+    floorFrame: 54,
+    wallFrame:  527,
+  },
 };
 
 const CHINA_MYTHOLOGY: FloorTheme = {

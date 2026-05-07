@@ -1,6 +1,6 @@
 import type { Rng } from "../utils/rng";
 import type { EnemyKind } from "./Enemy";
-import type { ItemKind } from "./Item";
+import { RELIC_KINDS, type ItemKind, type RelicKind } from "./Item";
 
 // Weights per tier: Bronze most common, Obsidiana rarest
 const TIER_WEIGHTS = [50, 25, 15, 7, 3] as const;
@@ -38,6 +38,21 @@ const LOOT_TABLES: Record<EnemyKind, LootTable> = {
   orc_king:        { chance: 1.00, pool: ["potion_hp", "potion_tank", "chain_mail", "sword"] },
   troll_king:      { chance: 1.00, pool: ["potion_hp", "potion_shield", "chain_mail", "iron_helmet"] },
   ghost_king:      { chance: 1.00, pool: ["potion_hp", "potion_agility", "swift_boots", "artifact_def"] },
+  long:            { chance: 0.30, pool: ["potion_hp", "potion_fury", "sword", "chain_mail"] },
+  fenghuang:       { chance: 0.35, pool: ["potion_hp", "potion_shield", "arrow_fire", "iron_helmet"] },
+  qilin:           { chance: 0.35, pool: ["potion_hp", "potion_agility", "chain_mail", "swift_boots"] },
+  pixiu:           { chance: 0.25, pool: ["potion_hp", "potion_fury", "dagger"] },
+  nine_tail_fox:   { chance: 0.25, pool: ["potion_hp", "potion_agility", "arrow_poison"] },
+  nian:            { chance: 0.40, pool: ["potion_hp", "potion_tank", "chain_mail", "iron_helmet"] },
+  nine_head_bird:  { chance: 0.35, pool: ["potion_hp", "arrow_fire", "arrow_poison", "sword"] },
+  sun_wukong:      { chance: 1.00, pool: ["potion_hp", "potion_fury", "sword", "swift_boots"] },
+  jiangshi:        { chance: 1.00, pool: ["potion_hp", "potion_shield", "chain_mail", "iron_helmet"] },
+  kun:             { chance: 1.00, pool: ["potion_hp", "potion_tank", "chain_mail", "swift_boots"] },
+};
+
+export const rollRelicLoot = (rng: Rng): RelicKind | null => {
+  if (rng.next() > 0.15) return null;
+  return rng.pick(RELIC_KINDS);
 };
 
 export const rollLoot = (kind: EnemyKind, rng: Rng): ItemKind | null => {

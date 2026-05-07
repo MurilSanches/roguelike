@@ -3,6 +3,7 @@ import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
 import {
   DRAGON_FIRE_DAMAGE, DRAGON_FIRE_SECONDS, DRAGON_FIRE_TICK_S,
+  ENEMY_RECOVERY_S,
   LICH_CURSE_SLOW_TURNS,
   PROJ_MIN_S, PROJ_SIZE_PX, PROJ_SPEED_TILES,
 } from "../config/gameConstants";
@@ -29,9 +30,11 @@ export interface EffectsSystemContext {
   pruneDead: () => void;
   absorbPlayerTempHp: (dmg: number) => number;
   applyPlayerCurse: (minTurns: number) => void;
+  applyPlayerKnockback: (dx: number, dy: number) => void;
   isGameOverScheduled: () => boolean;
   isDescending: () => boolean;
   isOverlayOpen: () => boolean;
+  onPlayerDamaged?: () => void;
 }
 
 export class EffectsSystem {
@@ -151,6 +154,7 @@ export class EffectsSystem {
 
       if (pa.elapsed >= pa.duration) {
         if (!pa.attacker.isDead) {
+          pa.attacker.recoveryCooldown = ENEMY_RECOVERY_S[pa.attacker.kind];
           if (pa.kind === "breath") {
             this.ctx.log.push("O Dragão solta fogo!", "death");
             this.ctx.sounds.playBreath();
@@ -186,6 +190,29 @@ export class EffectsSystem {
             this.resolveRush(pa);
             this.pendingAttacks.splice(i, 1);
             continue;
+          } else if (pa.kind === "dash_attack") {
+            this.resolveDashAttack(pa);
+            this.pendingAttacks.splice(i, 1);
+            continue;
+          } else if (pa.kind === "knockback_slam") {
+            this.resolveKnockbackSlam(pa);
+            this.pendingAttacks.splice(i, 1);
+            continue;
+          } else if (pa.kind === "suppression") {
+            this.resolveSuppressionAttack(pa);
+            this.pendingAttacks.splice(i, 1);
+            continue;
+          } else if (pa.kind === "wail") {
+            if (pa.targetTiles.some(t => t.x === this.ctx.player.gridPos.x && t.y === this.ctx.player.gridPos.y)) {
+              this.ctx.applyPlayerCurse(2);
+              this.ctx.log.push("O uivo te deixa mais lento!", "bad");
+            }
+            this.pendingAttacks.splice(i, 1);
+            continue;
+          } else if (pa.kind === "bone_spear") {
+            this.ctx.log.push("Lança de osso!", "death");
+          } else if (pa.kind === "ground_stomp") {
+            this.ctx.log.push("O Troll esmaga o chao!", "death");
           }
           for (const tile of pa.targetTiles) {
             const target = this.ctx.actorAt(tile.x, tile.y);
@@ -195,6 +222,23 @@ export class EffectsSystem {
               }
               this.ctx.performAttack(pa.attacker, target);
               if (this.ctx.player.isDead) this.ctx.scheduleGameOver();
+            }
+          }
+          // wraithCharged haunt: second hit on player
+          if (pa.kind === "haunt" && (pa.attacker as Enemy).wraithCharged) {
+            const player = this.ctx.player;
+            if (pa.targetTiles.some(t => t.x === player.gridPos.x && t.y === player.gridPos.y)) {
+              (pa.attacker as Enemy).wraithCharged = false;
+              this.ctx.performAttack(pa.attacker, player);
+              this.ctx.log.push("Haunt Carregado! Dano duplo!", "death");
+              if (player.isDead) this.ctx.scheduleGameOver();
+            }
+          }
+          // soul drain / soul rip: heal attacker if player was hit
+          if (pa.healAttackerFlat && !pa.attacker.isDead) {
+            const player = this.ctx.player;
+            if (pa.targetTiles.some(t => t.x === player.gridPos.x && t.y === player.gridPos.y)) {
+              pa.attacker.stats.hp = Math.min(pa.attacker.stats.maxHp, pa.attacker.stats.hp + pa.healAttackerFlat);
             }
           }
         }
@@ -264,18 +308,69 @@ export class EffectsSystem {
     }
   }
 
+  private resolveDashAttack(pa: PendingAttack): void {
+    const attacker = pa.attacker;
+    this.ctx.log.push("Goblin avança em disparada!", "death");
+    const playerHit = pa.targetTiles.some(
+      tile => tile.x === this.ctx.player.gridPos.x && tile.y === this.ctx.player.gridPos.y,
+    );
+    if (playerHit) {
+      this.ctx.performAttack(attacker, this.ctx.player);
+      if (this.ctx.player.isDead) this.ctx.scheduleGameOver();
+    }
+  }
+
+  private resolveKnockbackSlam(pa: PendingAttack): void {
+    const attacker = pa.attacker;
+    const tile = pa.targetTiles[0];
+    if (!tile) return;
+    const target = this.ctx.actorAt(tile.x, tile.y);
+    if (target && target !== attacker) {
+      this.ctx.log.push("O Orc golpeia com força!", "death");
+      this.ctx.performAttack(attacker, target);
+      if (this.ctx.player.isDead) { this.ctx.scheduleGameOver(); return; }
+      if (target === this.ctx.player) {
+        const dx = Math.sign(tile.x - attacker.gridPos.x);
+        const dy = Math.sign(tile.y - attacker.gridPos.y);
+        this.ctx.applyPlayerKnockback(dx, dy);
+      }
+    }
+  }
+
+  private resolveSuppressionAttack(pa: PendingAttack): void {
+    this.ctx.log.push("Tiro de supressão!", "death");
+    for (const tile of pa.targetTiles) {
+      const target = this.ctx.actorAt(tile.x, tile.y);
+      if (target && target !== pa.attacker) {
+        this.ctx.performAttack(pa.attacker, target);
+        if (this.ctx.player.isDead) { this.ctx.scheduleGameOver(); return; }
+        if (target === this.ctx.player) {
+          this.ctx.applyPlayerCurse(2);
+          this.ctx.log.push("Você está suprimido por 2 turnos!", "bad");
+        }
+      }
+    }
+  }
+
   private drawTelegraphs(): void {
+    if (this.pendingAttacks.length === 0) {
+      this.telegraphGfx.clear();
+      return;
+    }
     this.telegraphGfx.clear();
     for (const pa of this.pendingAttacks) {
       if (pa.elapsed < 0) continue;
       const progress = pa.elapsed / pa.duration;
+      // Color by urgency: yellow=slow (≥1.4s), orange=medium, red=fast (<0.75s)
+      const tileColor = pa.duration >= 1.4 ? 0xffdd00 : pa.duration >= 0.75 ? 0xff8800 : 0xff2200;
+      const barColor  = pa.duration >= 1.4 ? 0xffff44 : pa.duration >= 0.75 ? 0xffaa00 : 0xff6600;
       for (const tile of pa.targetTiles) {
         if (this.ctx.visibility.get(tile.x, tile.y) !== VIS.VISIBLE) continue;
         const alpha = 0.15 + progress * 0.55;
-        this.telegraphGfx.fillStyle(0xff2200, alpha);
+        this.telegraphGfx.fillStyle(tileColor, alpha);
         this.telegraphGfx.fillRect(tile.x * TILE_SIZE, tile.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         const barW = Math.floor(TILE_SIZE * progress);
-        this.telegraphGfx.fillStyle(0xff6600, 0.9);
+        this.telegraphGfx.fillStyle(barColor, 0.9);
         this.telegraphGfx.fillRect(tile.x * TILE_SIZE, (tile.y + 1) * TILE_SIZE - 4, barW, 4);
       }
     }
@@ -296,6 +391,7 @@ export class EffectsSystem {
           const target = this.ctx.actorAt(proj.targetTile.x, proj.targetTile.y);
           if (target && target !== proj.attacker) {
             this.ctx.performAttack(proj.attacker, target);
+            proj.attacker.recoveryCooldown = ENEMY_RECOVERY_S[proj.attacker.kind];
             if (this.ctx.player.isDead) this.ctx.scheduleGameOver();
           }
         }
@@ -321,6 +417,7 @@ export class EffectsSystem {
           if (target === this.ctx.player) {
             const dealt = this.ctx.absorbPlayerTempHp(DRAGON_FIRE_DAMAGE);
             this.ctx.player.stats.hp -= dealt;
+            if (dealt > 0) this.ctx.onPlayerDamaged?.();
             this.ctx.log.push(`Fogo causa ${dealt} dano.`, "death");
             if (this.ctx.player.isDead) this.ctx.scheduleGameOver();
           } else {

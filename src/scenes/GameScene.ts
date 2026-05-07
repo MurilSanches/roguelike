@@ -3,10 +3,9 @@ import { SoundSystem } from "../audio/SoundSystem";
 import { getTheme } from "../config/floorTheme";
 import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
-import type { Action } from "../core/Action";
 import type { Actor } from "../entities/Actor";
 import { Enemy, type EnemyKind } from "../entities/Enemy";
-import { ARTIFACT_KINDS, BOOTS_KINDS, HELMET_KINDS, isEquipmentKind, itemDisplayName, MELEE_KINDS, ARMOR_KINDS, type ArtifactKind, type ArmorKind, type BootsKind, type HelmetKind, type Item, type ItemKind, type MeleeKind, type RangedKind } from "../entities/Item";
+import { BOOTS_KINDS, HELMET_KINDS, MELEE_KINDS, ARMOR_KINDS, type Item, type ItemKind } from "../entities/Item";
 import type { Prop } from "../entities/Prop";
 import { rollTier } from "../entities/loot";
 import { Player } from "../entities/Player";
@@ -15,29 +14,29 @@ import { roomCenter, roomContains } from "../world/Room";
 import { getBossDisplayName } from "../entities/spawnBoss";
 import { PhaserInputAdapter } from "../input/PhaserInputAdapter";
 import {
-  ARROW_PICKUP_COUNT,
   BONE_WALL_TTL_S, BOSS_ZOOM_IN, BUFF_ATK,
-  ENEMY_COOLDOWN_S, GAME_OVER_DELAY,
-  ROLL_DISTANCE,
+  ELITE_MODIFIER_LABEL,
+  ENEMY_LABEL,
+  GAME_OVER_DELAY,
+  SHADOW_STAND_TURNS,
   TANK_DEF, WORLD_H, WORLD_W, ZOOM_TRANS_MS,
 } from "../config/gameConstants";
 import { CombatManager } from "./CombatManager";
+import { enemyCooldownBonus as getEnemyCooldownBonus, loadMeta, type MetaData } from "../systems/MetaProgress";
 import { PropsSystem } from "./PropsSystem";
 import { BuffSystem } from "./BuffSystem";
-import { currentEquipmentScore, equipmentScore } from "../systems/EquipmentRating";
-import {
-  equipMelee, equipRanged, tryEquipMelee, tryEquipRanged,
-  tryEquipArmor, tryEquipHelmet, tryEquipBoots,
-  type EquipContext,
-} from "../systems/EquipSystem";
-import { buildCompareLines, buildInventoryLines } from "../ui/InventoryLines";
 import { FogRenderer } from "./FogRenderer";
+import { InventorySystem } from "./InventorySystem";
+import { PlayerActionSystem } from "./PlayerActionSystem";
+import { AbilitySystem } from "./AbilitySystem";
 import { buildFloor as buildFloorImpl } from "./FloorBuilder";
+import { NPCSystem } from "./NPCSystem";
+import type { NPC } from "../entities/NPC";
+import { CharacterAnimator } from "./CharacterAnimator";
 import { EnemyAI } from "./EnemyAI";
 import { EffectsSystem } from "./EffectsSystem";
 import { BowSystem } from "./BowSystem";
-import { drawMapOverlay, drawMiniMap } from "./MapRenderer";
-import { computeRollDestination } from "../systems/RollSystem";
+import { drawMapOverlay, drawMiniMap, type RoomMarker } from "./MapRenderer";
 import { MessageLog } from "../ui/MessageLog";
 import { randomSeed, type Rng } from "../utils/rng";
 import { loadVolume } from "../scenes/OptionsScene";
@@ -101,22 +100,42 @@ export class GameScene extends Phaser.Scene {
   private bossRoomIdx = -1;
   private arenaRoomIdx = -1;
   private arenaCleared = false;
+  private eliteRoomIdx = -1;
+  private densityRoomIdx = -1;
+  // fase 2B
+  private recentDeaths: Array<{ x: number; y: number; kind: import("../entities/Enemy").EnemyKind }> = [];
+  private phylacteryTile: { x: number; y: number } | null = null;
+  private phylacteryDestroyed = false;
+  private phylacteryGO: Phaser.GameObjects.Graphics | null = null;
 
-  // perf: throttle minimap redraws
-  private minimapFrame = 0;
+  // relic state
+  private mantoFirstAttack = true;
+  private mantoLastRoomIdx = -1;
+  // fase 3 — class identity
+  private iaidoReady         = false;
+  private lastIaidoRoomIdx   = -1;
+  private playerStandingTurns = 0;
+  // elite warning
+  private eliteWarnedRoomIdx = -1;
+  // quest room tracking (pacifist_room + room clear detection)
+  private questLastRoomIdx = -1;
+  private questRoomHadEnemies = false;
+
+  // perf: cache theme name, avoid getTheme() every frame
+  private cachedThemeName = "";
 
   // necromancer corpse tracking
   private corpses: Array<{ x: number; y: number; kind: EnemyKind }> = [];
 
   // player buffs / systems
   private buff!: BuffSystem;
+  private ability!: AbilitySystem;
   private combat!: CombatManager;
   private propsSystem!: PropsSystem;
 
   // inventory
-  private inventoryMode = false;
-  private compareMode = false;
-  private pendingEquipItem: Item | null = null;
+  private inventory!: InventorySystem;
+  private playerAction!: PlayerActionSystem;
 
   // global map
   private mapMode = false;
@@ -128,12 +147,16 @@ export class GameScene extends Phaser.Scene {
   private overlay!: OverlayManager;
   private fogRenderer!: FogRenderer;
 
+  // NPCs
+  private npcs: NPC[] = [];
+  private npcGOs: Map<NPC, Phaser.GameObjects.Image> = new Map();
+  private npcSystem!: NPCSystem;
+
+  // meta-progression
+  private meta!: MetaData;
+
   // bow / aim
   private bow!: BowSystem;
-
-  private get equipCtx(): EquipContext {
-    return { equipped: this.progress.equipped, stats: this.player.stats, log: this.log };
-  }
 
   // input
   private keyQ!: Phaser.Input.Keyboard.Key;
@@ -163,10 +186,14 @@ export class GameScene extends Phaser.Scene {
   init(data: GameSceneData): void {
     this.seed  = data.seed ?? randomSeed();
     this.depth = data.depth ?? 1;
+    this.meta  = loadMeta();
     this.progress = data.progress ?? createProgress();
     this.progress.depth = this.depth;
     this.progress.equipped.rangedTier ??= 0;
     this.progress.artifactArrowCharge ??= 0;
+    this.progress.quests ??= [];
+    this.progress.minstrelBoostKills ??= 0;
+    this.progress.fairyUsed ??= false;
   }
 
   create(): void {
@@ -222,12 +249,16 @@ export class GameScene extends Phaser.Scene {
   private buildFloor(): void {
     this.gameOverScheduled  = false;
     this.descending         = false;
+    this.phylacteryTile      = null;
+    this.phylacteryDestroyed = false;
+    if (this.phylacteryGO) { this.phylacteryGO.destroy(); this.phylacteryGO = null; }
     this.lastPlayerDir      = null;
-    this.inventoryMode      = false;
-    this.compareMode        = false;
-    this.pendingEquipItem   = null;
     this.arenaCleared       = false;
     this.mapMode            = false;
+    this.mantoFirstAttack   = true;
+    this.mantoLastRoomIdx   = -1;
+    this.eliteWarnedRoomIdx = -1;
+    this.cachedThemeName    = getTheme(this.depth).name;
 
     if (this.tileLayer)    this.tileLayer.destroy();
     if (this.entityLayer)  this.entityLayer.destroy();
@@ -235,10 +266,11 @@ export class GameScene extends Phaser.Scene {
     if (this.miniMapGfx)   this.miniMapGfx.destroy();
 
     const result = buildFloorImpl(this, {
-      seed:         this.seed,
-      depth:        this.depth,
-      progress:     this.progress,
-      inputAdapter: this.inputAdapter,
+      seed:                this.seed,
+      depth:               this.depth,
+      progress:            this.progress,
+      inputAdapter:        this.inputAdapter,
+      enemyCooldownBonus:  getEnemyCooldownBonus(this.meta),
     });
 
     this.lootRng      = result.lootRng;
@@ -251,8 +283,10 @@ export class GameScene extends Phaser.Scene {
     this.itemGOs      = result.itemGOs;
     this.enemyGOs     = result.enemyGOs;
     this.playerGO     = result.playerGO;
-    this.bossRoomIdx  = result.bossRoomIdx;
-    this.arenaRoomIdx = result.arenaRoomIdx;
+    this.bossRoomIdx    = result.bossRoomIdx;
+    this.arenaRoomIdx   = result.arenaRoomIdx;
+    this.eliteRoomIdx   = result.eliteRoomIdx;
+    this.densityRoomIdx = result.densityRoomIdx;
     this.exitRevealed = result.exitRevealed;
     this.exitGO       = result.exitGO;
     this.tileLayer    = result.tileLayer;
@@ -262,6 +296,16 @@ export class GameScene extends Phaser.Scene {
     this.mapGfx       = result.mapGfx;
     this.miniMapGfx   = result.miniMapGfx;
     this.overlay      = result.overlay;
+    this.npcs         = result.npcs;
+    this.npcGOs       = result.npcGOs;
+
+    const animator = new CharacterAnimator(this);
+    animator.startIdle(this.playerGO);
+    let idlePhase = 0;
+    for (const [, go] of this.enemyGOs) {
+      animator.startIdle(go, idlePhase);
+      idlePhase = (idlePhase + 200) % 1400;
+    }
 
     this.buff = new BuffSystem({ player: this.player, progress: this.progress, log: this.log });
 
@@ -278,10 +322,56 @@ export class GameScene extends Phaser.Scene {
       itemGOs:        this.itemGOs,
       playerGO:       this.playerGO,
       buff:           this.buff,
+      meta:           this.meta,
       addItem:        (item) => this.items.push(item),
       spawnParticles: (wx, wy, c, n, l) => this.effects.spawnParticles(wx, wy, c, n, l),
       revealExit:     () => this.revealExit(),
-      addCorpse:      (x, y, kind) => this.corpses.push({ x, y, kind }),
+      addCorpse:      (x, y, kind) => {
+        this.corpses.push({ x, y, kind });
+        this.recentDeaths.push({ x, y, kind });
+        if (this.recentDeaths.length > 10) this.recentDeaths.shift();
+      },
+      animator,
+      getMantoFirstAttack: () => this.mantoFirstAttack,
+      consumeMantoFirstAttack: () => { this.mantoFirstAttack = false; },
+      getIaidoReady:  () => this.iaidoReady,
+      consumeIaido:   () => { this.iaidoReady = false; },
+      getComboMultiplier: () => this.ability?.consumeComboMultiplier() ?? 1,
+      getConcentrationCrit: () => this.ability?.consumeConcentrationCrit() ?? false,
+      getBackstabTarget: (target) => {
+        const attackers = new Set(this.effects?.pendingAttacks.map(pa => pa.attacker) ?? []);
+        return this.ability?.consumeBackstab(target, attackers) ?? false;
+      },
+      scheduleGameOver: () => this.scheduleGameOver(),
+      onKill: ({ isElite, isRanged }) => {
+        this.npcSystem?.notifyKill();
+        this.npcSystem?.notifyWeaponKill(isRanged ? "ranged" : "melee");
+        if (isElite) this.npcSystem?.notifyEliteKill();
+        this.checkQuestRoomClear();
+      },
+      onPlayerDamaged: () => this.npcSystem?.notifyDamageTaken(),
+      onLichDeath: () => {
+        if (!this.phylacteryTile || this.phylacteryDestroyed) return false;
+        this.phylacteryTile = null;
+        this.phylacteryGO?.destroy();
+        this.phylacteryGO = null;
+        this.log.push("A Filactéria ressuscita o Lich! Destrua-a primeiro!", "death");
+        return true;
+      },
+    });
+
+    this.ability = new AbilitySystem(this, {
+      player:           this.player,
+      progress:         this.progress,
+      floor:            this.floor,
+      log:              this.log,
+      sounds:           this.sounds,
+      buff:             this.buff,
+      combat:           this.combat,
+      enemies:          this.enemies,
+      getLastPlayerDir: () => this.lastPlayerDir,
+      actorAt:          (x, y) => this.actorAt(x, y),
+      spawnParticles:   (wx, wy, c, n, l) => this.effects?.spawnParticles(wx, wy, c, n, l),
     });
 
     this.propsSystem = new PropsSystem(this, {
@@ -319,10 +409,18 @@ export class GameScene extends Phaser.Scene {
       killEnemy:          (e) => this.combat.killEnemy(e),
       pruneDead:          () => this.pruneDead(),
       absorbPlayerTempHp: (dmg) => this.buff.absorbTempHp(dmg),
-      applyPlayerCurse:   (turns) => this.buff.applyCurse(turns),
+      applyPlayerCurse:     (turns) => this.buff.applyCurse(turns),
+      applyPlayerKnockback: (dx, dy) => {
+        const tx = this.player.gridPos.x + dx;
+        const ty = this.player.gridPos.y + dy;
+        if (this.floor.isWalkable(tx, ty) && !this.actorAt(tx, ty)) {
+          this.player.commitMove(dx, dy);
+        }
+      },
       isGameOverScheduled:() => this.gameOverScheduled,
       isDescending:       () => this.descending,
       isOverlayOpen:      () => this.anyOverlayOpen,
+      onPlayerDamaged:    () => this.npcSystem?.notifyDamageTaken(),
     });
 
     this.enemyAI = new EnemyAI(this, {
@@ -353,6 +451,44 @@ export class GameScene extends Phaser.Scene {
       applyHex:        (turns) => this.buff.applyHex(turns),
       tickBoneWalls:   (dt) => this.propsSystem.tickBoneWalls(dt),
       corpses:         this.corpses,
+      isTileLit:       (x, y) => this.visibility.get(x, y) === VIS.VISIBLE,
+      stealPlayerConsumable: () => this.combat.resolvePixiuSteal(),
+      playerHasArtifact: () => this.progress.artifacts.length > 0,
+      isSmokyTile:       (x, y) => this.ability?.isSmokyTile(x, y) ?? false,
+      applyPlayerTransform: (_turns) => {
+        const wukong = this.enemies.find(e => e.kind === "sun_wukong");
+        if (!wukong) return;
+        wukong.stats.attack = Math.max(wukong.stats.attack, this.player.stats.attack);
+      },
+      // fase 2B
+      applyPlayerKnockback: (dx, dy) => {
+        const tx = this.player.gridPos.x + dx;
+        const ty = this.player.gridPos.y + dy;
+        if (this.floor.isWalkable(tx, ty) && !this.actorAt(tx, ty)) {
+          this.player.commitMove(dx, dy);
+        }
+      },
+      applyPlayerStun:         (turns) => this.buff.applyStun(turns),
+      applyPlayerCurseDefense: (amount, turns) => this.buff.applyDefDebuff(amount, turns),
+      applyPlayerStiffness:    (turns) => this.buff.applyStiffness(turns),
+      recentDeaths:            this.recentDeaths,
+      igniteTile:              (x, y) => this.effects.igniteTile(x, y),
+      playerShadowActive:      () =>
+        this.progress.classId === "bandoleiro" && this.playerStandingTurns >= SHADOW_STAND_TURNS,
+      spawnPhylactery:         (x, y) => {
+        if (this.phylacteryGO) this.phylacteryGO.destroy();
+        this.phylacteryTile = { x, y };
+        this.phylacteryDestroyed = false;
+        const px = x * TILE_SIZE;
+        const py = y * TILE_SIZE;
+        const g = this.add.graphics().setDepth(11);
+        g.lineStyle(2, 0x9c64f0, 1);
+        g.strokeRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+        g.fillStyle(0x9c64f0, 0.5);
+        g.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+        this.phylacteryGO = g;
+        this.tweens.add({ targets: g, alpha: 0.25, duration: 600, yoyo: true, repeat: -1 });
+      },
     });
 
     this.bow = new BowSystem(this, {
@@ -365,7 +501,7 @@ export class GameScene extends Phaser.Scene {
       lootRng:         this.lootRng,
       spawnProjectile: (fx, fy, tx, ty) => this.effects.spawnProjectile(fx, fy, tx, ty),
       actorAt:         (x, y) => this.actorAt(x, y),
-      performAttack:   (a, d) => this.combat.performAttack(a, d),
+      performAttack:   (a, d, opts) => this.combat.performAttack(a, d, opts),
       killEnemy:       (e) => this.combat.killEnemy(e),
       finishPlayerTurn:(check) => this.finishPlayerTurn(check),
       clearInput:      () => this.inputAdapter.clear(),
@@ -375,6 +511,74 @@ export class GameScene extends Phaser.Scene {
     });
     this.bow.reset();
 
+    this.inventory = new InventorySystem({
+      scene:          this,
+      player:         this.player,
+      progress:       this.progress,
+      log:            this.log,
+      sounds:         this.sounds,
+      items:          this.items,
+      itemGOs:        this.itemGOs,
+      overlay:        this.overlay,
+      inputAdapter:   this.inputAdapter,
+      buff:           this.buff,
+      bow:            this.bow,
+      spawnParticles: (wx, wy, c, n, l) => this.effects.spawnParticles(wx, wy, c, n, l),
+      keyI:           this.keyI,
+      keyEsc:         this.keyEsc,
+      keyEnter:       this.keyEnter,
+    });
+
+    this.playerAction = new PlayerActionSystem({
+      player:           this.player,
+      progress:         this.progress,
+      floor:            this.floor,
+      log:              this.log,
+      sounds:           this.sounds,
+      buff:             this.buff,
+      bow:              this.bow,
+      propsSystem:      this.propsSystem,
+      combat:           this.combat,
+      effects:          this.effects,
+      inputAdapter:     this.inputAdapter,
+      actorAt:          (x, y) => this.actorAt(x, y),
+      getLastPlayerDir: () => this.lastPlayerDir,
+      setLastPlayerDir: (dir) => { this.lastPlayerDir = dir; },
+      relics:           this.progress.relics,
+      getNearestEnemy:  () => {
+        let best: { x: number; y: number } | null = null;
+        let bestDist = Infinity;
+        for (const e of this.enemies) {
+          if (e.isDead) continue;
+          const d = Math.abs(e.gridPos.x - this.player.gridPos.x) + Math.abs(e.gridPos.y - this.player.gridPos.y);
+          if (d < bestDist) { bestDist = d; best = e.gridPos; }
+        }
+        return best;
+      },
+      getClassId:       () => this.progress.classId ?? null,
+      pendingAttacks:   this.effects.pendingAttacks,
+      scheduleGameOver: () => this.scheduleGameOver(),
+      onPlayerAttacked: () => this.npcSystem?.notifyPlayerAttacked(),
+      onPlayerDamaged:  () => this.npcSystem?.notifyDamageTaken(),
+    });
+
+    this.npcSystem = new NPCSystem({
+      progress:     this.progress,
+      log:          this.log,
+      overlay:      this.overlay,
+      npcs:         this.npcs,
+      npcGOs:       this.npcGOs,
+      lootRng:      this.lootRng,
+      depth:        this.depth,
+      addItem:      (kind, tier = 0) => this.combat.spawnLootDrop(this.player.gridPos.x, this.player.gridPos.y, kind, tier),
+      playerGridX:  () => this.player.gridPos.x,
+      playerGridY:  () => this.player.gridPos.y,
+      keyE:         this.keyE,
+      keyEsc:       this.keyEsc,
+      keyEnter:     this.keyEnter,
+      descend:      (skip) => this.descendPortal(skip),
+    });
+
     this.cameras.main.setBounds(0, 0, WORLD_W * TILE_SIZE, WORLD_H * TILE_SIZE);
     this.recomputeFov();
   }
@@ -382,10 +586,13 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     const dt = delta / 1000;
     this.buff.tick(dt);
+    this.ability.tick(dt);
+    this.playerAction.tick(dt);
 
     if (Phaser.Input.Keyboard.JustDown(this.keyM)) {
       this.mapMode = !this.mapMode;
-      if (!this.mapMode) this.mapGfx.clear();
+      if (this.mapMode) this.drawMapOverlay();
+      else this.mapGfx.clear();
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.keyN)) {
@@ -398,20 +605,11 @@ export class GameScene extends Phaser.Scene {
         this.mapMode = false;
         this.mapGfx.clear();
       }
-      this.drawMapOverlay();
-    } else if (this.inventoryMode) {
-      this.overlay.drawInventory();
-      if (Phaser.Input.Keyboard.JustDown(this.keyEsc) || Phaser.Input.Keyboard.JustDown(this.keyI)) {
-        this.inventoryMode = false;
-        this.overlay.close();
-      }
-    } else if (this.compareMode) {
-      this.overlay.drawInventory();
-      if (Phaser.Input.Keyboard.JustDown(this.keyEnter)) {
-        this.confirmEquipmentSwap();
-      } else if (Phaser.Input.Keyboard.JustDown(this.keyEsc)) {
-        this.cancelEquipmentSwap();
-      }
+    } else if (this.inventory.isOpen) {
+      this.inventory.handleInput();
+      this.inventory.updateTooltip(dt, this.input.activePointer);
+    } else if (this.npcSystem.npcMode) {
+      this.npcSystem.handleDialog();
     } else if (this.propsSystem.fountainMode) {
       this.overlay.drawFountain();
       this.propsSystem.handleFountain();
@@ -419,14 +617,14 @@ export class GameScene extends Phaser.Scene {
       this.overlay.drawShop();
       this.propsSystem.handleShop();
     } else {
-      if (Phaser.Input.Keyboard.JustDown(this.keyI)) {
-        this.inventoryMode = true;
-        this.overlay.showLines(buildInventoryLines(this.progress, this.buff.rollCooldownBase, this.bow.weaponMode));
-        this.overlay.drawInventory();
-      } else if (Phaser.Input.Keyboard.JustDown(this.keyQ)) {
+      if (this.inventory.tryOpen()) {
+        // inventory opened
+      } else if (Phaser.Input.Keyboard.JustDown(this.keyQ) && this.progress.classId) {
+        if (this.ability.trySkill1()) this.finishPlayerTurn(false);
+      } else if (Phaser.Input.Keyboard.JustDown(this.keyH)) {
         this.buff.tryUsePotion();
       } else if (Phaser.Input.Keyboard.JustDown(this.keyE)) {
-        this.buff.tryUseFuryPotion();
+        if (!this.npcSystem.checkProximity()) this.buff.tryUseFuryPotion();
       } else if (Phaser.Input.Keyboard.JustDown(this.keyR)) {
         this.buff.tryUseTankPotion();
       } else if (Phaser.Input.Keyboard.JustDown(this.keyT)) {
@@ -444,13 +642,15 @@ export class GameScene extends Phaser.Scene {
         this.bow.drawAimOverlay();
       } else {
         if (Phaser.Input.Keyboard.JustDown(this.keyZ)) {
-          if (this.tryRoll()) this.finishPlayerTurn(true);
-        } else if (Phaser.Input.Keyboard.JustDown(this.keyF) && this.progress.equipped.ranged === "bow") {
+          if (this.playerAction.tryRoll()) this.finishPlayerTurn(true);
+        } else if (Phaser.Input.Keyboard.JustDown(this.keyF) && this.progress.classId) {
+          if (this.ability.trySkill2()) this.finishPlayerTurn(false);
+        } else if (Phaser.Input.Keyboard.JustDown(this.keyF) && !this.progress.classId && this.progress.equipped.ranged === "bow") {
           this.bow.enterAimMode();
         } else {
           const action = this.player.update(dt);
           if (action && !this.player.isDead) {
-            const consumed = this.resolvePlayerAction(action);
+            const consumed = this.playerAction.resolve(action);
             if (consumed) {
               if (this.finishPlayerTurn(action.kind === "move")) return;
             }
@@ -464,27 +664,34 @@ export class GameScene extends Phaser.Scene {
     this.enemyAI.tick(dt);
     this.effects.tick(dt);
 
-    this.playerGO.x = this.player.renderPos.x * TILE_SIZE;
-    this.playerGO.y = this.player.renderPos.y * TILE_SIZE;
+    this.playerGO.x = this.player.renderPos.x * TILE_SIZE + TILE_SIZE / 2;
+    this.playerGO.y = this.player.renderPos.y * TILE_SIZE + TILE_SIZE / 2;
     for (const [enemy, go] of this.enemyGOs) {
       go.x = enemy.renderPos.x * TILE_SIZE + TILE_SIZE / 2;
       go.y = enemy.renderPos.y * TILE_SIZE + TILE_SIZE / 2;
       const vis = this.visibility.get(enemy.gridPos.x, enemy.gridPos.y);
-      go.setVisible(vis === VIS.VISIBLE);
+      const ev = vis === VIS.VISIBLE;
+      if (go.visible !== ev) go.setVisible(ev);
     }
     for (const [prop, go] of this.propGOs) {
       const vis = this.visibility.get(prop.pos.x, prop.pos.y);
-      go.setVisible(vis !== VIS.HIDDEN && prop.alive);
+      const pv = vis !== VIS.HIDDEN && prop.alive;
+      if (go.visible !== pv) go.setVisible(pv);
     }
     for (const [item, go] of this.itemGOs) {
       const vis = this.visibility.get(item.pos.x, item.pos.y);
-      go.setVisible(vis !== VIS.HIDDEN);
+      const iv = vis !== VIS.HIDDEN;
+      if (go.visible !== iv) go.setVisible(iv);
     }
-    if (++this.minimapFrame % 4 === 0) this.drawMiniMap();
+    for (const [npc, go] of this.npcGOs) {
+      const vis = this.visibility.get(npc.gridPos.x, npc.gridPos.y);
+      const nv = vis !== VIS.HIDDEN && !npc.interacted;
+      if (go.visible !== nv) go.setVisible(nv);
+    }
 
     this.hud.update({
       depth: this.depth,
-      themeName: getTheme(this.depth).name,
+      themeName: this.cachedThemeName,
       player: this.player,
       progress: this.progress,
       enemies: this.enemies,
@@ -501,20 +708,58 @@ export class GameScene extends Phaser.Scene {
       rollCooldownTurns: this.buff.rollCooldownTurns,
       selectedArrow: this.bow.selectedArrow,
       weaponMode: this.bow.weaponMode,
+      skill1Cd: this.ability.skill1Cd,
+      skill2Cd: this.ability.skill2Cd,
+      concentrationReady: this.ability.concentrationReady,
+      backstabReady: this.ability.backstabReady,
       log: this.log,
     });
   }
 
   private finishPlayerTurn(checkExit: boolean): boolean {
-    this.player.cooldown = this.buff.actionCooldown;
+    const leadSole = this.progress.relics.includes("relic_lead_sole");
+    this.player.cooldown = leadSole ? 0 : this.buff.actionCooldown;
+    this.updateMantoRoomTracking();
+    this.updateIaidoTracking();
+    this.updateEliteRoomWarning();
+    this.updateQuestRoomTracking();
+    // Shadow: track standing turns (checkExit=true means player physically moved)
+    if (checkExit) {
+      if (this.playerStandingTurns >= SHADOW_STAND_TURNS && this.progress.classId === "bandoleiro") {
+        this.playerStandingTurns = 0;
+        this.log.push("Sombra dissipada — você se moveu.", "info");
+      } else {
+        this.playerStandingTurns = 0;
+      }
+    } else {
+      this.playerStandingTurns++;
+      if (this.playerStandingTurns === SHADOW_STAND_TURNS && this.progress.classId === "bandoleiro") {
+        this.log.push("Sombra! Inimigos perderam o rastro.", "good");
+      }
+    }
     this.log.advanceTurn();
     this.progress.turns += 1;
     this.bow.tickArtifactQuiver();
     this.buff.advanceSlowTurn();
     this.buff.advanceAgilityTurn();
     this.buff.advanceHexTurn();
+    this.buff.advanceStunnedTurn();
+    this.buff.advanceFearedTurn();
+    this.buff.advanceRigidityTurn();
+    this.buff.advanceStiffnessTurn();
 
     if (this.buff.rollCooldownTurns > 0) this.buff.rollCooldownTurns--;
+
+    // Phylactery destruction: player steps on the tile
+    if (this.phylacteryTile && !this.phylacteryDestroyed) {
+      const { x, y } = this.player.gridPos;
+      if (x === this.phylacteryTile.x && y === this.phylacteryTile.y) {
+        this.phylacteryDestroyed = true;
+        this.phylacteryGO?.destroy();
+        this.phylacteryGO = null;
+        this.log.push("Você destruiu a Filactéria! O Lich não pode renascer.", "good");
+      }
+    }
 
     const { x, y } = this.player.gridPos;
     this.recomputeFov();
@@ -523,6 +768,15 @@ export class GameScene extends Phaser.Scene {
       if (!this.exitRevealed) {
         this.log.push("Derrote o boss para sair!", "bad");
       } else {
+        const exitRoom = this.floor.rooms.find(r => roomContains(r, x, y));
+        const aliveInRoom = exitRoom
+          ? this.enemies.filter(e => !e.isDead && roomContains(exitRoom, e.gridPos.x, e.gridPos.y))
+          : [];
+        if (aliveInRoom.length > 0) {
+          this.log.push("Derrote os inimigos para sair!", "bad");
+          this.updateExitTint();
+          return false;
+        }
         this.descending = true;
         this.effects.reset();
         this.cameras.main.fade(400, 0, 0, 0, false, (_cam: unknown, t: number) => {
@@ -531,186 +785,36 @@ export class GameScene extends Phaser.Scene {
         return true;
       }
     }
+    this.updateExitTint();
 
-    this.checkItemPickup();
+    this.inventory.checkItemPickup();
     this.propsSystem.checkSpecialProps();
     this.checkArena();
-    return false;
-  }
-
-  private tryRoll(): boolean {
-    if (this.buff.rollCooldownTurns > 0) {
-      this.log.push(`Rolamento recarregando (${this.buff.rollCooldownTurns}).`, "bad");
-      return false;
-    }
-
-    const dir = this.inputAdapter.peekDirection() ?? this.lastPlayerDir;
-    if (!dir) {
-      this.log.push("Escolha uma direcao para rolar.", "bad");
-      return false;
-    }
-
-    const dest = computeRollDestination({
-      origin: this.player.gridPos,
-      dir,
-      distance: ROLL_DISTANCE,
-      isWalkable: (x, y) => this.floor.isWalkable(x, y),
-      blocksLanding: (x, y) => this.actorAt(x, y) !== null,
-      blocksPath: (x, y) => this.propsSystem.propAt(x, y, "box") !== null,
-    });
-
-    if (!dest) {
-      this.log.push("Rolamento bloqueado.", "bad");
-      return false;
-    }
-
-    this.lastPlayerDir = { x: dir.x, y: dir.y };
-    this.player.commitMove(dir.x * ROLL_DISTANCE, dir.y * ROLL_DISTANCE);
-    this.buff.rollCooldownTurns = this.buff.rollCooldownBase + 1;
-    this.sounds.playStep();
-    this.propsSystem.checkTrapTrigger();
-    this.log.push("Voce rola para longe.", "info");
-    return true;
-  }
-
-  private checkItemPickup(): void {
-    const { x, y } = this.player.gridPos;
-    for (const item of this.items) {
-      if (item.collected) continue;
-      if (item.pos.x !== x || item.pos.y !== y) continue;
-      if (this.shouldPromptEquipmentSwap(item)) {
-        this.openEquipmentCompare(item);
-        return;
-      }
-      this.collectItem(item);
-    }
-    this.items = this.items.filter((it) => !it.collected);
-  }
-
-  private collectItem(item: Item): void {
-      const { x, y } = item.pos;
-      item.collected = true;
-      this.sounds.playPickup();
-      this.effects.spawnParticles(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, 0xe06cf0, 10, 350);
-      if (item.kind === "potion_hp") {
-        this.progress.potions += item.quantity;
-        this.log.push(`Voce pega ${itemDisplayName(item.kind, item.tier, item.quantity)}.`, "good");
-      } else if (item.kind === "potion_fury") {
-        this.progress.potionsFury += item.quantity;
-        this.log.push(`Voce pega ${itemDisplayName(item.kind, item.tier, item.quantity)}.`, "good");
-      } else if (item.kind === "potion_tank") {
-        this.progress.potionsTank += item.quantity;
-        this.log.push(`Voce pega ${itemDisplayName(item.kind, item.tier, item.quantity)}.`, "good");
-      } else if (item.kind === "potion_shield") {
-        this.progress.potionsShield += item.quantity;
-        this.log.push(`Voce pega ${itemDisplayName(item.kind, item.tier, item.quantity)}.`, "good");
-      } else if (item.kind === "potion_agility") {
-        this.progress.potionsAgility += item.quantity;
-        this.log.push(`Voce pega ${itemDisplayName(item.kind, item.tier, item.quantity)}.`, "good");
-      } else if (item.kind === "arrow_fire") {
-        this.progress.arrowsFire += ARROW_PICKUP_COUNT * item.quantity;
-        this.log.push(`+${ARROW_PICKUP_COUNT * item.quantity} flechas de fogo.`, "good");
-      } else if (item.kind === "arrow_poison") {
-        this.progress.arrowsPoison += ARROW_PICKUP_COUNT * item.quantity;
-        this.log.push(`+${ARROW_PICKUP_COUNT * item.quantity} flechas venenosas.`, "good");
-      } else if ((ARTIFACT_KINDS as readonly string[]).includes(item.kind)) {
-        this.collectArtifact(item.kind as ArtifactKind);
-      } else if ((HELMET_KINDS as readonly string[]).includes(item.kind)) {
-        this.tryEquipHelmet(item.kind as HelmetKind, item.tier);
-      } else if ((BOOTS_KINDS as readonly string[]).includes(item.kind)) {
-        this.tryEquipBoots(item.kind as BootsKind, item.tier);
-      } else if (item.kind === "leather_armor" || item.kind === "chain_mail") {
-        this.tryEquipArmor(item.kind, item.tier);
-      } else if (item.kind === "bow") {
-        this.tryEquipRanged("bow", item.tier);
-      } else {
-        this.tryEquipMelee(item.kind as MeleeKind, item.tier);
-      }
-      const go = this.itemGOs.get(item);
-      if (go) {
-        this.tweens.add({ targets: go, alpha: 0, y: go.y - 8, duration: 300, onComplete: () => go.destroy() });
-        this.itemGOs.delete(item);
-      }
-      this.items = this.items.filter((it) => !it.collected);
-  }
-
-  private shouldPromptEquipmentSwap(item: Item): boolean {
-    if (!isEquipmentKind(item.kind)) return false;
-    const current = currentEquipmentScore(item.kind, this.progress.equipped);
-    return current > 0 && equipmentScore(item.kind, item.tier) > current;
-  }
-
-  private openEquipmentCompare(item: Item): void {
-    this.compareMode = true;
-    this.pendingEquipItem = item;
-    this.overlay.showLines(buildCompareLines(item, this.progress.equipped));
-    this.overlay.drawInventory();
-    this.inputAdapter.clear();
-  }
-
-  private confirmEquipmentSwap(): void {
-    const item = this.pendingEquipItem;
-    if (item) this.collectItem(item);
-    this.compareMode = false;
-    this.pendingEquipItem = null;
-    this.overlay.close();
-  }
-
-  private cancelEquipmentSwap(): void {
-    this.compareMode = false;
-    this.pendingEquipItem = null;
-    this.overlay.close();
-    this.inputAdapter.clear();
-    this.log.push("Item mantido no chao.", "info");
-  }
-
-  private resolvePlayerAction(action: Action): boolean {
-    if (action.kind === "wait") return true;
-    if (action.kind === "move") {
-      const mdx = this.buff.hexTurns > 0 ? -action.dx : action.dx;
-      const mdy = this.buff.hexTurns > 0 ? -action.dy : action.dy;
-      const tx = this.player.gridPos.x + mdx;
-      const ty = this.player.gridPos.y + mdy;
-      const target = this.actorAt(tx, ty);
-      if (target && target !== this.player) {
-        this.performPlayerMeleeAttack(target);
-        (target as Enemy).cooldown = ENEMY_COOLDOWN_S[(target as Enemy).kind];
-        return true;
-      }
-      const box = this.propsSystem.propAt(tx, ty, "box");
-      if (box) { this.propsSystem.destroyBox(box); return true; }
-      const rangedTarget = this.bow.findRangedTargetInDirection(mdx, mdy);
-      if (rangedTarget && this.bow.fireBowAt(rangedTarget.gridPos.x, rangedTarget.gridPos.y, false)) {
-        return true;
-      }
-      if (this.floor.isWalkable(tx, ty)) {
-        this.lastPlayerDir = { x: mdx, y: mdy };
-        this.player.commitMove(mdx, mdy);
-        this.sounds.playStep();
-        this.propsSystem.checkTrapTrigger();
-        return true;
-      }
-      return false;
-    }
-    if (action.kind === "attack") {
-      const target = this.actorAt(action.target.x, action.target.y);
-      if (target && target !== this.player) { this.performPlayerMeleeAttack(target); return true; }
-      return false;
-    }
+    this.checkPortal();
+    this.npcSystem?.notifyGold(this.progress.gold);
+    this.npcSystem?.tryClaimPendingRewards();
     return false;
   }
 
   private get anyOverlayOpen(): boolean {
-    return this.mapMode || this.inventoryMode || this.compareMode || this.propsSystem.fountainMode || this.propsSystem.shopMode;
+    return this.mapMode || this.inventory.isOpen || this.propsSystem.fountainMode || this.propsSystem.shopMode || this.npcSystem?.npcMode;
   }
 
 
   private drawMapOverlay(): void {
-    drawMapOverlay(this.mapGfx, this.floor, this.enemies, this.player, getTheme(this.depth));
+    const markers: RoomMarker[] = [];
+    const addRoomMarker = (idx: number, color: number) => {
+      const r = this.floor.rooms[idx];
+      if (r) markers.push({ x: Math.floor(r.x + r.w / 2), y: Math.floor(r.y + r.h / 2), color });
+    };
+    if (this.eliteRoomIdx >= 0)   addRoomMarker(this.eliteRoomIdx,   0xff6600);
+    if (this.densityRoomIdx >= 0) addRoomMarker(this.densityRoomIdx, 0xcc44ff);
+    drawMapOverlay(this.mapGfx, this.floor, this.enemies, this.player, getTheme(this.depth), markers);
   }
 
   private drawMiniMap(): void {
-    drawMiniMap(this.miniMapGfx, this.floor, this.enemies, this.player, this.visibility, this.exitRevealed);
+    drawMiniMap(this.miniMapGfx, this.floor, this.enemies, this.player, this.visibility, this.exitRevealed,
+      this.progress.relics.includes("relic_predator_eye"));
   }
 
   private scheduleGameOver(): void {
@@ -746,9 +850,91 @@ export class GameScene extends Phaser.Scene {
   }
 
 
-  private performPlayerMeleeAttack(target: Actor): void {
-    this.effects.spawnMeleeSlash(target.gridPos.x, target.gridPos.y);
-    this.combat.performAttack(this.player, target);
+  private updateQuestRoomTracking(): void {
+    const { x, y } = this.player.gridPos;
+    const roomIdx = this.floor.rooms.findIndex(r => roomContains(r, x, y));
+    if (roomIdx === this.questLastRoomIdx) return;
+
+    // Left previous room: if it had enemies and player didn't attack, reward pacifist quest
+    if (this.questLastRoomIdx >= 0 && this.questRoomHadEnemies) {
+      this.npcSystem?.notifyRoomCleared();
+    }
+
+    // Entered new room
+    this.questLastRoomIdx = roomIdx;
+    if (roomIdx >= 0) {
+      const room = this.floor.rooms[roomIdx]!;
+      this.questRoomHadEnemies = this.enemies.some(
+        e => !e.isDead && roomContains(room, e.gridPos.x, e.gridPos.y),
+      );
+      this.npcSystem?.notifyRoomEntered();
+    } else {
+      this.questRoomHadEnemies = false;
+    }
+  }
+
+  private checkQuestRoomClear(): void {
+    const { x, y } = this.player.gridPos;
+    const room = this.floor.rooms.find(r => roomContains(r, x, y));
+    if (!room) return;
+    const aliveInRoom = this.enemies.some(e => !e.isDead && roomContains(room, e.gridPos.x, e.gridPos.y));
+    if (!aliveInRoom && this.questRoomHadEnemies) {
+      this.questRoomHadEnemies = false;
+    }
+  }
+
+  private updateMantoRoomTracking(): void {
+    if (!this.progress.relics.includes("relic_assassin_cloak")) return;
+    const { x, y } = this.player.gridPos;
+    const roomIdx = this.floor.rooms.findIndex(r => roomContains(r, x, y));
+    if (roomIdx !== this.mantoLastRoomIdx) {
+      this.mantoLastRoomIdx = roomIdx;
+      this.mantoFirstAttack = true;
+    }
+  }
+
+  private updateIaidoTracking(): void {
+    if (this.progress.classId !== "samurai") return;
+    const { x, y } = this.player.gridPos;
+    const roomIdx = this.floor.rooms.findIndex(r => roomContains(r, x, y));
+    if (roomIdx >= 0 && roomIdx !== this.lastIaidoRoomIdx) {
+      this.lastIaidoRoomIdx = roomIdx;
+      this.iaidoReady = true;
+    }
+  }
+
+  private updateEliteRoomWarning(): void {
+    const { x, y } = this.player.gridPos;
+    const roomIdx = this.floor.rooms.findIndex(r => roomContains(r, x, y));
+    if (roomIdx === this.eliteWarnedRoomIdx || roomIdx < 0) return;
+    this.eliteWarnedRoomIdx = roomIdx;
+    const room = this.floor.rooms[roomIdx]!;
+    for (const e of this.enemies) {
+      if (e.isDead || !e.elite) continue;
+      if (!roomContains(room, e.gridPos.x, e.gridPos.y)) continue;
+      const modLabel = e.eliteModifier ? ` [${ELITE_MODIFIER_LABEL[e.eliteModifier]}]` : "";
+      this.log.push(`Há um ${ENEMY_LABEL[e.kind]} ELITE${modLabel} na sala!`, "death");
+    }
+  }
+
+  private checkPortal(): void {
+    const { x, y } = this.player.gridPos;
+    const portal = this.props.find(p => p.kind === "portal" && p.alive && p.pos.x === x && p.pos.y === y);
+    if (!portal) return;
+    portal.alive = false;
+    const skip = 2 + Math.floor(this.lootRng.next() * 3); // skip 2-4 floors
+    this.log.push(`Portal! Saltando ${skip + 1} andares...`, "good");
+    this.descendPortal(skip);
+  }
+
+  private updateExitTint(): void {
+    if (!this.exitGO || !this.exitRevealed) return;
+    const { x: ex, y: ey } = this.floor.exit;
+    const exitRoom = this.floor.rooms.find(r => roomContains(r, ex, ey));
+    const blocked = exitRoom
+      ? this.enemies.some(e => !e.isDead && roomContains(exitRoom, e.gridPos.x, e.gridPos.y))
+      : false;
+    this.exitGO.setTint(blocked ? 0xff4444 : 0xffffff);
   }
 
   private revealExit(): void {
@@ -762,52 +948,6 @@ export class GameScene extends Phaser.Scene {
       this.effects.spawnParticles(ex, ey, COLOR.TILE_EXIT_FILL, 24, 900);
     }
     this.log.push("A saída se revelou!", "good");
-  }
-
-  private tryEquipMelee(kind: MeleeKind, tier = 0): void { tryEquipMelee(this.equipCtx, kind, tier); }
-  private equipMelee(kind: MeleeKind, tier = 0): void    { equipMelee(this.equipCtx, kind, tier); }
-  private tryEquipRanged(kind: RangedKind, tier = 0): void { tryEquipRanged(this.equipCtx, kind, tier); }
-  private equipRanged(kind: RangedKind, tier = 0): void    { equipRanged(this.equipCtx, kind, tier); }
-
-  private tryEquipArmor(kind: ArmorKind, tier = 0): void   { tryEquipArmor(this.equipCtx, kind, tier); }
-  private tryEquipHelmet(kind: HelmetKind, tier = 0): void  { tryEquipHelmet(this.equipCtx, kind, tier); }
-  private tryEquipBoots(kind: BootsKind, tier = 0): void    { tryEquipBoots(this.equipCtx, kind, tier); }
-
-  private collectArtifact(kind: ArtifactKind): void {
-    if (this.progress.artifacts.length >= 2) {
-      this.log.push("Já tens 2 artefatos ativos — não podes carregar mais.", "bad");
-      return;
-    }
-    this.progress.artifacts.push(kind);
-    if (kind === "artifact_atk") {
-      const gain = Math.max(1, Math.ceil(this.player.stats.attack * 0.20));
-      this.player.stats.attack += gain;
-      this.progress.attack = this.player.stats.attack;
-      this.log.push(`Artefato da Forca! +${gain} ATK permanente.`, "good");
-    } else if (kind === "artifact_def") {
-      this.upgradeEquippedWeapon();
-    } else {
-      this.progress.artifactArrowCharge = 0;
-      this.log.push("Artefato da Aljava! Gera flecha especial a cada 5 turnos.", "good");
-    }
-    this.sounds.playLevelUp();
-  }
-
-  private upgradeEquippedWeapon(): void {
-    const e = this.progress.equipped;
-    if (e.melee != null && e.meleeTier < 4) {
-      this.equipMelee(e.melee, e.meleeTier + 1);
-      this.log.push("Artefato aprimora sua arma corpo a corpo.", "good");
-      return;
-    }
-    if (e.ranged != null && e.rangedTier < 4) {
-      this.equipRanged(e.ranged, e.rangedTier + 1);
-      this.log.push("Artefato aprimora seu arco.", "good");
-      return;
-    }
-    this.player.stats.attack += 1;
-    this.progress.attack = this.player.stats.attack;
-    this.log.push("Artefato sem arma para aprimorar: +1 ATK permanente.", "good");
   }
 
   private actorAt(x: number, y: number): Actor | null {
@@ -832,15 +972,28 @@ export class GameScene extends Phaser.Scene {
   private recomputeFov(): void {
     const { x: px, y: py } = this.player.gridPos;
     this.fogRenderer.render(px, py, this.visibility, this.floor, this.props);
+    this.drawMiniMap();
   }
 
-  private descend(): void {
+  private descend(skipFloors = 0): void {
     this.effects.pendingAttacks.length = 0;
     this.progress.hp      = this.player.stats.hp;
     this.progress.maxHp   = this.player.stats.maxHp;
     this.progress.attack  = this.player.stats.attack;
     this.progress.defense = this.player.stats.defense;
-    this.scene.restart({ seed: this.seed, depth: this.depth + 1, progress: this.progress } as GameSceneData);
+    const nextDepth = this.depth + 1 + skipFloors;
+    this.npcSystem?.notifyDepth(nextDepth);
+    this.npcSystem?.notifyTurnCount(this.progress.turns);
+    this.npcSystem?.tryClaimPendingRewards();
+    this.scene.restart({ seed: this.seed, depth: nextDepth, progress: this.progress } as GameSceneData);
+  }
+
+  private descendPortal(skip: number): void {
+    this.descending = true;
+    this.effects.reset();
+    this.cameras.main.fade(400, 0, 0, 0, false, (_cam: unknown, t: number) => {
+      if (t === 1) this.descend(skip);
+    });
   }
 
   private endGame(): void {

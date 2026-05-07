@@ -4,6 +4,226 @@
 > Prefixo: `## [YYYY-MM-DD] tipo | descrição`
 > Tipos: `ingest`, `query`, `lint`, `decisao`, `manutencao`
 
+## [2026-05-07] ingest | Fase 4 — Quest Agency: 5 novos tipos (no_damage, speed_floor, weapon_only, pacifist_room, elite_hunt), 7 funções notify em QuestSystem, wiring em GameScene/CombatManager/EffectsSystem/PlayerActionSystem, NPCs atualizados, 57 novos testes (440 total)
+
+## [2026-05-07] ingest | Fase 3 — Class Identity: 6 mecânicas únicas por classe implementadas
+
+## [2026-05-07] manutencao | fase 2B boss difficulty — 5 prioridades implementadas
+
+- P1 (broken mechanics): stun/fear/rigidity/stiffness enforçados em PlayerActionSystem; soul_drain/soul_rip curam o atacante (healAttackerFlat); wraithCharged faz haunt bater 2x; dragon fire trail cria burning tiles ao mover na fase 2+; phylactery real (prop visual, player pisa pra destruir, bloqueia morte do Lich); Jiangshi Undying (revive 1x com 20HP)
+- P2 (phase transitions): todos os bosses ganham invulnerableFor=0.8s + specialCooldown=0 + partículas ao transicionar fase
+- P3 (phylactery mecânica): CombatManager intercepta morte do Lich se phylactery ativa → revive com 30HP+invuln 2s
+- P4 (telegraph visual): cores por urgência — amarelo ≥1.4s, laranja ≥0.75s, vermelho <0.75s
+- P5 (scripted combos): adiado — complexidade alta, não mudou nesta sessão
+- BuffSystem: actionCooldown multiplica ×2 quando rigid/stiff; tickDefDebuff movido para tick(dt)
+- 423 testes passando, typecheck limpo
+
+## [2026-05-07] manutencao | Phase 2B — Boss Overhaul: testes corrigidos (423 pass, 0 fail)
+
+Atualizados 18 testes em `AISystem.test.ts` para refletir lógica 3 fases dos bosses: Lich usa soul_rip/death_coil em vez de summon/aoe na fase 2; GoblinKing usa rock_throw/double_strike/mine_field; OrcKing usa hurl_boulder; TrollKing usa radial/earthquake/tree_smash; Dragon usa claw_rake adjacente. Distâncias dos cenários de teste ajustadas onde necessário para cobrir bone_barrier/summon/curse/death_coil.
+
+## [2026-05-07] manutencao | perf: 5 otimizações de CPU no loop principal — drawTelegraphs early exit, setVisible dirty check, minimap movido para recomputeFov, drawMapOverlay uma vez ao abrir mapa, getTheme cacheado por andar
+
+## [2026-05-07] ingest | Fase 2.1-2.4 — Enemy Behavioral Uniqueness
+
+- 7 novos Action kinds: dash_attack, knockback_slam, ground_stomp, bone_spear, wail, suppression, curse_hex
+- 6 novos tile builders em AttackPatterns.ts
+- 6 novos decide functions: decideGoblinBehavior, decideOrc, decideTroll, decideSkeleton, decideArcher, decideGhostBehavior
+- decideNecromancer atualizado: curse_hex dist≤4 alternando com revive
+- EnemyAI: switch cases para goblin/orc/troll/skeleton/archer/ghost; resolvers para todos novos actions
+- EffectsSystem: resolvers para dash_attack (move+hit), knockback_slam (hit+push), suppression (hit+slow), wail (only slow)
+- GameScene: applyPlayerKnockback implementado
+- 423 testes passando
+
+## [2026-05-07] ingest | Fase 1.6 — Salas Especiais: Elite Room (depth>=5, 1 elite+1 normal, +50% gold) e Density Room (depth>=8, max inimigos, item garantido). Enemy.goldMultiplier, spawnEliteRoom/spawnDensityRoom, FloorBuilder pick/skip, MapRenderer marcadores laranja/roxo no mapa. 398 testes.
+
+## [2026-05-07] ingest | Fase 1.5 — Anti-Correria
+
+- **1.5.1 Room Lock**: `GameScene.finishPlayerTurn` bloqueia saída se inimigos vivos na mesma sala. Tint vermelho no exit tile enquanto bloqueado via `updateExitTint()`.
+- **1.5.2 Enemy Spread**: `AIContext.allyPositions` adicionado. `decideGoblin` desvia de tiles com aliados; `EnemyAI` passa posições de aliados no contexto.
+- **1.5.3 Spawn Rebalancing**: densidade por tier (0-2/1-3/1-4/2-5), mix de 2 tipos quando ≥3 inimigos, ATK scaling +10%/tier, DEF flat +tier×0.5, elite chance escala 8%+2%/5floors cap 25%. Mesma lógica aplicada em `FloorBuilder`.
+- **1.5.4 Economy Fix**: preço shop cap `1 + min(tier,4)×0.35`, stack chance 45%→20% max 2. `potionHealAmount(depth)`: depth<8=8HP, depth 8-14=14HP, depth≥15=22HP. `MAX_POTIONS=5` cap no pickup.
+- Testes: 391 passando (8 novos em spawnEnemies.test.ts + eliteChanceForDepth).
+
+## [2026-05-07] manutencao | Fase 1.3 + 1.4 — telegraph 0.6→0.75s; shake +20%; melee hit tint 0xff4444 por 150ms; kill zoom 1.0→1.05→1.0 em 200ms
+
+## [2026-05-07] manutencao | Fase 1.2 — Enemy Recovery State: campo recoveryCooldown em Enemy, ENEMY_RECOVERY_S em gameConstants, EffectsSystem seta recovery após ataque resolver, EnemyAI decrementa/tinta cinza/skip ação, CombatManager +25% dano em recuperação
+
+---
+
+## [2026-05-07] manutencao | CLAUDE.md atualizado + Fase 1.1 Combat Rhythm
+
+- **`CLAUDE.md`**: reescrito — contagem de testes (195→383), ciclo de 9 bosses, `PLAYER_TURN_COOLDOWN` 0.22s, tabela de sistemas Phaser e pure layer, `ClassSelectScene`/`UpgradeShopScene` no fluxo, regra de atualizar `log.md` por mudança
+- **`src/entities/Player.ts`**: `PLAYER_TURN_COOLDOWN` 0.12→0.22s
+- **`src/scenes/PlayerActionSystem.ts`**: `meleeAttackLock = 0`; `tick(dt)` decrementa; ataque bloqueado quando `meleeAttackLock > 0`; seta 0.30s após melee; constante `MELEE_ATTACK_LOCK_S = 0.30`
+- **`src/scenes/GameScene.ts`**: `this.playerAction.tick(dt)` chamado no update
+- Testes: 383/383 passando, zero erros de typecheck
+
+## [2026-05-07] ingest | Fase 23.5 — NPCs Interativos, Missões e Portal
+
+- **`src/assets/sprites/npcs/`**: 25 sprites PNG dos NPCs (medievais + elementais) copiados do pack Lively_NPCs_v3.0
+- **`src/config/texKeys.ts`**: 25 chaves NPC (`NPC_MERCHANT`…`NPC_METAL_BLADEKEEPER`), portal (`PORTAL`), 5 itens de missão (`QUEST_CROWN`…`QUEST_COMPASS`)
+- **`src/config/spriteRegistry.ts`**: tipo `SingleDef` + 25 entradas NPC; 5 entradas quest (ícones); portal programático (tile roxo)
+- **`src/scenes/BootScene.ts`**: carrega `single` PNGs no preload; bake no create (`case "single"`)
+- **`src/entities/NPC.ts`**: `NpcKind` (25 tipos), `NPC_DISPLAY_NAME`, `NPC_COLOR`, pools por profundidade, `pickNpcKind()`
+- **`src/entities/Quest.ts`**: `Quest`, `makeKillQuest`, `makeReachQuest`, `makeCollectGoldQuest`
+- **`src/systems/QuestSystem.ts`**: `canAcceptQuest`, `notifyKill`, `notifyDepth`, `notifyGold`, `claimReward`, `activeQuests`, `pendingRewardQuests`
+- **`src/entities/Item.ts`**: 5 `ItemKind` de missão; display names PT-BR
+- **`src/entities/Prop.ts`**: `PropKind` + `"portal"`
+- **`src/entities/Shop.ts`**: preços 0 para itens de missão
+- **`src/entities/PlayerProgress.ts`**: campos `quests`, `minstrelBoostKills`, `fairyUsed`
+- **`src/scenes/texMaps.ts`**: `NPC_TEX_MAP` + quest items + portal em mapas existentes
+- **`src/scenes/FloorBuilder.ts`**: 2 salas NPC + 1 sala portal (depth≥8); retorna `npcs`, `npcGOs`
+- **`src/scenes/NPCSystem.ts`**: novo — 25 comportamentos únicos; diálogo; quests; `checkProximity()`, `handleDialog()`, `notifyKill/Depth/Gold`, `tryClaimPendingRewards()`
+- **`src/scenes/OverlayManager.ts`**: `drawNpcDialog(color)`
+- **`src/scenes/CombatManager.ts`**: callback `onKill?` no contexto
+- **`src/scenes/GameScene.ts`**: NPCSystem wired; [E] verifica NPC antes de pocao de furia; portal pula 2-4 andares; notifyDepth/Gold/Kill; NPC GO visibility
+- **`src/scenes/GameHUD.ts`**: tracker de missoes (3 linhas, canto superior direito)
+- Testes: 383/383 passando
+
+## [2026-05-06] ingest | Fase 23 — Inimigos Elite e Modificadores
+
+- **`src/entities/Enemy.ts`**: tipo `EliteModifier = "veloz"|"blindado"|"explosivo"|"regenerador"|"espinhoso"`; campos `elite`, `eliteModifier`, `eliteRegenTimer` na classe Enemy
+- **`src/entities/spawnEnemies.ts`**: função exportada `applyEliteModifier()` — HP×2, ATK+2, DEF+1, modifier aleatório, timer inicializado; 12% chance (depth≥3) aplicada após criar cada inimigo
+- **`src/config/gameConstants.ts`**: `ELITE_CHANCE=0.12`, `ELITE_REGEN_INTERVAL_S=3`, `ELITE_EXPLOSION_DMG=3`, `ELITE_MODIFIER_LABEL` map PT-BR
+- **`src/scenes/FloorBuilder.ts`**: `go.setTint(0xFFD700)` para GOs de elite; chance de elite para inimigos da arena; importa `applyEliteModifier`
+- **`src/scenes/EnemyAI.ts`**: Veloz — `enemyCooldown()` retorna `cd*0.7`; Regenerador — timer
+-  passivo (`eliteRegenTimer -= dt`, +1 HP a cada 3 s)
+- **`src/scenes/CombatManager.ts`**: `performAttack(a, d, opts={})` com `isProjectile`; Blindado — bloqueia projéteis; Espinhoso — reflete 1 dano ao player no ataque melee; Explosivo — `resolveEliteExplosion()` AOE 1 tile raio, 3 dano; XP×1.5 e Ouro×2 por kill de elite; `scheduleGameOver?` no contexto
+- **`src/scenes/BowSystem.ts`**: `performAttack` com `{ isProjectile: true }`; tipo do contexto atualizado
+- **`src/scenes/GameScene.ts`**: `eliteWarnedRoomIdx`; `updateEliteRoomWarning()` loga "Há um X ELITE [Mod] na sala!" ao entrar; `scheduleGameOver` no contexto de combat; bow performAttack com opts
+- Testes: 383/383 passando
+
+## [2026-05-06] ingest | Fase 22 — Habilidades Ativas por Classe
+
+- **`src/config/gameConstants.ts`**: constantes `BERSERKER_ATK/DEF_COST/DURATION`, `FIREBALL_DMG`, `BLINK_DIST`, `IADO_RANGE`, `BARDO_HEAL_AMT`, `TAUNT_RADIUS/DURATION`, `SMOKE_DURATION`, `ARROW_TRAP_DMG`, `ABILITY_CD` (CDs por classe)
+- **`src/entities/Enemy.ts`**: campos `stunTurns = 0` (Golpe de Escudo) e `tauntedTimer = 0` (Provocação)
+- **`src/scenes/AbilitySystem.ts`**: novo arquivo — 12 habilidades (2 por classe); `tick()` decrementa CDs e expira buffs; fumaça/armadilhas desenhadas via Graphics; `isSmokyTile()`, `consumeConcentrationCrit()`, `consumeBackstab()`
+- **`src/scenes/EnemyAI.ts`**: stun check (`stunTurns--; continue`), tauntedTimer decrementado por frame; taunt substitui ações especiais por move; `isSmokyTile?` impede ataque na fumaça
+- **`src/scenes/CombatManager.ts`**: callbacks `getConcentrationCrit?` e `getBackstabTarget?` no contexto; novos métodos `applyPlayerCrit` (prioritiza concentração) e `applyBackstab` (dano triplo)
+- **`src/scenes/GameScene.ts`**: `AbilitySystem` instanciado; [Q] = skill1, [F] = skill2, [H] = poção HP (movida de Q); `ability.tick(dt)` no update; `isSmokyTile` passado ao EnemyAI; CDs passados ao HUD
+- **`src/scenes/GameHUD.ts`**: campo `skillText`; `updateSkillText()` mostra `[Q]Skill1:PRONTO/Xs [F]Skill2:...`; potionText atualizado `[Q]→[H]`
+- Habilidades implementadas: Golpe de Escudo, Berserker, Tiro Múltiplo, Armadilha de Flecha, Bola de Fogo, Piscar, Iado, Concentração, Canção de Cura, Provocação, Bomba de Fumaça, Facada nas Costas
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-06] ingest | Fase 21 — Relíquias Passivas
+
+- **`src/entities/Item.ts`**: `RelicKind` (8 tipos), `RELIC_KINDS`, `isRelicKind()`, display names adicionados à `ItemKind`
+- **`src/entities/PlayerProgress.ts`**: campo `relics: RelicKind[]` adicionado; inicializado vazio em `createProgress()`
+- **`src/entities/Shop.ts`**: `SHOP_PRICES` expandido com 8 entradas de relíquia (preço 0 — sem venda no mercado)
+- **`src/entities/loot.ts`**: `rollRelicLoot(rng)` — 15% chance de relíquia em boss kills
+- **`src/config/texKeys.ts`** + **`src/config/spriteRegistry.ts`**: 8 chaves + definições de círculo colorido para relíquias
+- **`src/scenes/texMaps.ts`**: `ITEM_TEX_MAP` + `RELIC_TEX_MAP` com todas as 8 relíquias
+- **`src/scenes/FloorBuilder.ts`**: `relicRoomIdx` (depth >= 3, rooms > 8) — spawn de 1 relíquia aleatória
+- **`src/scenes/CombatManager.ts`**: efeitos Amuleto de Sangue (cura 1 HP/kill), Escudo de Espinhos (reflete 1 dmg melee), Manto do Assassino (dano duplo primeiro ataque por sala), Amuleto da Ressurreição (salva da morte 1×); contexto expandido com `getMantoFirstAttack`/`consumeMantoFirstAttack`; relic drop de boss via `rollRelicLoot`
+- **`src/scenes/PlayerActionSystem.ts`**: Anel do Vento (+1 tile roll, cooldown-1), Sola de Chumbo (bloqueia roll)
+- **`src/scenes/BuffSystem.ts`**: Coração de Pedra — imune a `applyCurse()` (lentidão do Lich)
+- **`src/scenes/InventorySystem.ts`**: `collectRelic()` — max 3 relíquias, efeito imediato de Coração de Pedra (-2 HP max)
+- **`src/ui/InventoryLines.ts`**: `buildRelicLines()` — exibe relíquias no inventário [I] (apenas quando presentes)
+- **`src/scenes/OverlayManager.ts`**: `INVENTORY_H` 280→340 para acomodar linhas de relíquia
+- **`src/scenes/MapRenderer.ts`**: `drawMiniMap` aceita `revealAllEnemies` — Olho do Predador mostra todos os inimigos no minimapa
+- **`src/scenes/GameScene.ts`**: tracking de sala para Manto (`mantoFirstAttack`, `mantoLastRoomIdx`), Sola de Chumbo (cooldown=0), Olho do Predador passado ao minimap, `relics` no contexto do PlayerActionSystem
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-06] ingest | Fase Extra — Tileset Real para Tiles do Mapa
+
+- **`src/assets/tilesets/cursed_ground.png`**: Ground.png do tileset Cursed Land (40 cols × 16×16)
+- **`src/assets/tilesets/undead_ground.png`**: Ground_rocks.png do tileset Undead (26 cols × 16×16)
+- **`src/config/floorTheme.ts`**: `TilesheetConfig { url, cols, floorFrame, wallFrame }` adicionado à interface `FloorTheme`; goblin_cave usa cursed_ground (floor=83, wall=1748); catacombs usa undead_ground (floor=54, wall=527); china mantém geração programática
+- **`src/scenes/BootScene.ts`**: `preload()` carrega tilesheet como spritesheet 16×16 com key `_ts_${themeId}`; `create()` usa `makeSpriteTex` (escala 16→32) em vez de `makeTile` quando `tilesheet` existe; fallback programático preservado para china
+- Frame numbers derivados de análise do Tiled TMX (tiles mais usados nos layers ground/bricks)
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-06] ingest | Fase Extra — Character Sprites no GameScene
+
+- **`src/scenes/BootScene.ts`**: `preload()` carrega `CLASS_SPRITE_URLS` como spritesheets `_class_${id}` (única fonte, garante disponibilidade em todas as cenas)
+- **`src/scenes/ClassSelectScene.ts`**: removido `preload()` redundante e import `CLASS_SPRITE_URLS` (BootScene já carrega)
+- **`src/scenes/FloorBuilder.ts`**: `playerGO` usa `_class_${progress.classId}` frame 0 + `setOrigin(0.5)` + `setDisplaySize(TILE_SIZE, TILE_SIZE)` quando classId definido; fallback para `TEX.PLAYER` caso contrário
+- **`src/scenes/GameScene.ts`**: `update()` — posição de `playerGO` corrigida para `renderPos * TILE_SIZE + TILE_SIZE/2` (consistente com origin 0.5, igual a todos os inimigos)
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-06] ingest | Fase 20.2–20.4 — UI Polish: portraits, ícones de upgrade, tooltips de inventário
+
+- **20.2 — ClassSelectScene**: `preload()` carrega spritesheets de personagem via `CLASS_SPRITE_URLS`; campo `portrait: Image` exibe frame 0 do sprite da classe selecionada (110×110, x=680); `refreshDetail()` troca textura + reaplica `setDisplaySize` a cada navegação
+- **20.3 — UpgradeShopScene**: constante `UPGRADE_ICON_TEX` mapeia cada `UpgradeId` para seu TEX; ícones 24×24 renderizados à esquerda de cada linha (x=20); `TEX.UPGRADE_GOLD` (index 1126, coroa dourada) e `TEX.UPGRADE_TIME` (index 832, lua crescente) adicionados a `texKeys.ts` e `spriteRegistry.ts`
+- **20.4 — HUD Tooltips no Inventário**: `src/ui/InventoryTooltip.ts` (novo): `buildMeleeTooltip`, `buildRangedTooltip`, `buildArmorTooltip`, `buildHelmetTooltip`, `buildBootsTooltip` — retornam tier ladder com tier atual marcado com ▶; `OverlayManager`: `INVENTORY_W/H` exportados, `showTooltip(anchorY, lines)` e `hideTooltip()` adicionados (box à direita do painel, TOOLTIP_DEPTH=212); `InventorySystem`: rastreamento de hover via `hoverSlot`/`hoverAccum`/`tooltipVisible`, `updateTooltip(dt, pointer)` detecta slot mais próximo (±10px) e exibe tooltip após 1s; `GameScene.update()` chama `updateTooltip` quando inventário aberto
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-06] ingest | Fase 20.1 — Sprites de ícones e inimigos China
+
+- **`src/config/spriteRegistry.ts`**: StripDef ganhou `frameW?`/`frameH?` para suportar sprites de tamanho variável; 9 itens convertidos de `circle` para `icon` (BOW=338, DAGGER=88, BOOTS=1053, potions 145/149/151/144, ARROW_FIRE=1001, ARROW_POISON=776); 10 inimigos China convertidos de `tile`/`circle` para `strip` com sprites reais (64×64)
+- **`src/scenes/BootScene.ts`**: `preload()` usa `def.frameW ?? 16` / `def.frameH ?? 16` ao carregar spritesheets
+- **`src/assets/sprites/characters/`** (novo, 6 arquivos): KnightIdle, SoldierIdle, WizardIdle, MartialHeroIdle, NinjaIdle, PriestessIdle — portraits para ClassSelectScene (Fase 20.2)
+- **`src/assets/sprites/china/`** (novo, 10 arquivos): Long, Fenghuang, Qilin, Pixiu, NineTailFox, Nian, NineHeadBird, SunWukong, Jiangshi, Kun — Free Mythic Monsters 64×64
+- **`src/config/spriteRegistry.ts`**: exporta `CLASS_SPRITE_URLS` para uso em ClassSelectScene
+- **`tsconfig.json`**: exclui `src/icons` (contém .tsx do Tiled que não é TypeScript)
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-06] ingest | Fase 19 — Meta-Progressão
+
+- **`src/systems/MetaProgress.ts`** (novo, 131 linhas): lógica pura de meta-progressão — `MetaData`, `MetaUpgrades`, `UPGRADE_MAX/LABEL/EFFECT/ORDER/LEVEL_COSTS`, `canBuyUpgrade`, `buyUpgrade`, `applyMetaToProgress`, `enemyCooldownBonus`, `loadMeta`/`saveMeta` (localStorage `roguelike_meta`)
+- **`src/scenes/UpgradeShopScene.ts`** (novo, 115 linhas): UI de loja de upgrades — navegação ↑↓, compra [Enter], stars de nível, indicação de affordability
+- **`src/entities/PlayerProgress.ts`**: campos `xpMult: number` e `goldMult: number` adicionados à interface e `createProgress` (default 1.0)
+- **`src/scenes/ClassSelectScene.ts`**: `startGame()` chama `applyMetaToProgress(loadMeta(), progress)` antes de iniciar GameScene
+- **`src/scenes/CombatManager.ts`**: campo `meta: MetaData` no contexto; `killEnemy` chama `addLifetimeKill + saveMeta`; XP multiplicado por `progress.xpMult`; ouro multiplicado por `progress.goldMult`
+- **`src/scenes/GameScene.ts`**: carrega `meta = loadMeta()` no `init`; passa `meta` ao `CombatManager`; passa `enemyCooldownBonus(meta)` ao `buildFloorImpl`
+- **`src/scenes/FloorBuilder.ts`**: `FloorBuildInput` recebe campo opcional `enemyCooldownBonus`; aplicado ao `enemy.cooldown` inicial
+- **`src/scenes/TitleScene.ts`**: item `[U] Melhorias` no menu → `UpgradeShopScene`
+- **`src/config/phaserConfig.ts`**: `UpgradeShopScene` registrada na lista de cenas
+- **`src/tests/systems/MetaProgress.test.ts`** (novo, 17 testes)
+- Testes: 383/383 passando
+
+---
+
+## [2026-05-01] manutencao | Refatoração: PlayerActionSystem
+
+- **`src/scenes/PlayerActionSystem.ts`** (novo, 110 linhas): extraído de GameScene — `resolvePlayerAction`, `tryRoll`, `meleeAttack`
+- **`src/scenes/GameScene.ts`**: 709→648 linhas (-61)
+- Testes: 366/366 passando
+
+---
+
+## [2026-05-01] manutencao | Refatoração: InventorySystem + BossActions + constants
+
+- **`src/scenes/InventorySystem.ts`** (novo, 227 linhas): extraído de GameScene — toda lógica de inventário, compare de equipamento, coleta de itens, artefatos
+- **`src/scenes/BossActions.ts`** (novo, 302 linhas): extraído de EnemyAI — 13 funções puras de boss actions (`teleportLich`, `resolveSummon`, `resolveAoe`, `resolveBoneBarrier`, `resolveSpread`, `resolveCurse`, `resolveDragonArenaWaves`, `repositionDragonAway`, `resolveRevive`, `resolveSpawnClones`, `lichTeleportTarget`, `nearbyFreeForSummon`, `nearbyCorpse`)
+- **`src/config/gameConstants.ts`**: 8 novas constantes nomeadas para cooldowns de fase 2 de boss (`LICH_PHASE2_COOLDOWN_S`, `GOBLIN_KING_PHASE2_COOLDOWN_S`, etc.) — eliminados magic numbers em `EnemyAI.ts`
+- **`src/systems/AttackPatterns.ts`**: 10 novas funções `build*Tiles` extraídas de EnemyAI (buildBreathConeTiles, buildDragonChargeTiles, buildTailSweepTiles, buildScytheTiles, buildRushTiles, buildRadialTiles, buildHauntTiles, buildNianChargeTiles, buildJiangshiJumpTiles, buildWaveTiles)
+- **`src/scenes/GameScene.ts`**: -148 linhas (857→709) — usa `InventorySystem`
+- **`src/scenes/EnemyAI.ts`**: -274 linhas (818→544) — usa `BossActions` e `AttackPatterns`
+- Testes: 366/366 passando
+
+---
+
+## [2026-05-01] ingest | Fase 17 — Mitologia Chinesa (andares 11–15)
+
+- **Ciclo de 15 andares**: `getTheme` extendido — pos 1-5=goblin_cave, 6-10=catacombs, 11-15=china; ciclo repete
+- **`src/config/floorTheme.ts`**: `ThemeId` += `"china"`, `CHINA_MYTHOLOGY` FloorTheme (wall vermelho-escuro, ambient [110,220,330,440])
+- **10 novos inimigos**: long, fenghuang, qilin, pixiu, nine_tail_fox, nian, nine_head_bird + bosses sun_wukong, jiangshi, kun
+- **`src/entities/Enemy.ts`**: novos configs, campos `stealsConsumable`, `isCloneSource`, `fleesLight`, `isClone`, `cloneSpawned`
+- **`src/entities/spawnBoss.ts`**: ciclo expandido para 9 bosses (45 andares): GoblinKing→GhostKing→SunWukong→OrcKing→Lich→Jiangshi→TrollKing→Dragon→Kun
+- **`src/entities/spawnEnemies.ts`**: pools para pos 11-15 do ciclo
+- **`src/entities/loot.ts`**: tabelas de loot para os 10 novos inimigos
+- **`src/systems/AISystem.ts`**: decide functions para todos os 10 novos inimigos (decideLong/Fenghuang/Qilin/Pixiu/NineTailFox/Nian/NineHeadBird/Jiangshi/Kun/SunWukong)
+- **`src/scenes/EnemyAI.ts`**: wiring completo — phase transitions, action handlers (eight_dir, spawn_clones, charge_dark, jump_attack, wave, transform), callbacks isTileLit/stealPlayerConsumable/applyPlayerTransform/playerHasArtifact
+- **`src/scenes/CombatManager.ts`**: Fenghuang ressurreição em `killEnemy`, Qilin invulnerabilidade, Pixiu roubo de consumível, BOSS_KINDS atualizado
+- **`src/scenes/GameHUD.ts`**: boss bar suporte para sun_wukong (3 fases), jiangshi (2 fases), kun
+- **`src/scenes/GameTypes.ts`**: `PendingAttack.kind` += `"eight_dir" | "wave"`
+- **Testes**: 366 passando — spawnBoss.test.ts reescrito para ciclo 9-boss, floorTheme.test.ts atualizado para ciclo 15
+- Arquivos: `floorTheme.ts`, `texKeys.ts`, `spriteRegistry.ts`, `Enemy.ts`, `spawnBoss.ts`, `spawnEnemies.ts`, `loot.ts`, `AISystem.ts`, `EnemyAI.ts`, `CombatManager.ts`, `GameHUD.ts`, `GameScene.ts`, `GameTypes.ts`, `Action.ts`, `gameConstants.ts`, `texMaps.ts`
+
 ---
 
 ## [2026-04-30] ingest | Fase 16 — Floor Themes polish (boss bar, intro message, map overlay temático)

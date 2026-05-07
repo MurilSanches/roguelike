@@ -1,6 +1,6 @@
 import type { Vec2 } from "../utils/math";
 
-export type PropKind = "box" | "trap" | "torch" | "fountain" | "merchant" | "merchant_tent" | "bone_wall";
+export type PropKind = "box" | "trap" | "torch" | "fountain" | "merchant" | "merchant_tent" | "bone_wall" | "portal";
 
 export interface Prop {
   readonly pos: Vec2;

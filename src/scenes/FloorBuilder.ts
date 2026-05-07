@@ -3,14 +3,15 @@ import { TILE_SIZE } from "../config/phaserConfig";
 import { Enemy, SKELETON_CONFIG, ORC_CONFIG, TROLL_CONFIG } from "../entities/Enemy";
 import {
   ARTIFACT_KINDS, ARMOR_KINDS, BOOTS_KINDS, HELMET_KINDS, isPotionKind,
-  makeItem, MELEE_KINDS, rollPotionQuantity, type Item, type ItemKind,
+  makeItem, MELEE_KINDS, RELIC_KINDS, rollPotionQuantity, type Item, type ItemKind,
 } from "../entities/Item";
 import { makeProp, type Prop } from "../entities/Prop";
+import { makeNpc, pickNpcKind, type NPC } from "../entities/NPC";
 import { spawnProps } from "../entities/spawnProps";
 import { rollTier } from "../entities/loot";
 import { Player } from "../entities/Player";
 import type { PlayerProgress } from "../entities/PlayerProgress";
-import { spawnEnemies } from "../entities/spawnEnemies";
+import { applyEliteModifier, eliteChanceForDepth, spawnEnemies, spawnEliteRoom, spawnDensityRoom } from "../entities/spawnEnemies";
 import { bossRoomIndex, spawnBoss } from "../entities/spawnBoss";
 import { roomCenter, roomContains } from "../world/Room";
 import { generateShopItems, type ShopItem } from "../entities/Shop";
@@ -25,13 +26,14 @@ import { VisibilityMap } from "../world/Visibility";
 import { TEX } from "../config/texKeys";
 import { FogRenderer } from "./FogRenderer";
 import { OverlayManager } from "./OverlayManager";
-import { ENEMY_TEX_MAP, ITEM_TEX_MAP, PROP_TEX_MAP } from "./texMaps";
+import { ENEMY_TEX_MAP, ITEM_TEX_MAP, NPC_TEX_MAP, PROP_TEX_MAP } from "./texMaps";
 
 export interface FloorBuildInput {
   seed: number;
   depth: number;
   progress: PlayerProgress;
   inputAdapter: PhaserInputAdapter;
+  enemyCooldownBonus?: number;
 }
 
 export interface FloorBuildResult {
@@ -43,6 +45,8 @@ export interface FloorBuildResult {
   props: Prop[];
   bossRoomIdx: number;
   arenaRoomIdx: number;
+  eliteRoomIdx: number;
+  densityRoomIdx: number;
   exitRevealed: boolean;
   exitGO: Phaser.GameObjects.Image | null;
   shopItems: ShopItem[];
@@ -51,6 +55,8 @@ export interface FloorBuildResult {
   propGOs: Map<Prop, Phaser.GameObjects.Image>;
   itemGOs: Map<Item, Phaser.GameObjects.Image>;
   enemyGOs: Map<Enemy, Phaser.GameObjects.Image>;
+  npcs: NPC[];
+  npcGOs: Map<NPC, Phaser.GameObjects.Image>;
   playerGO: Phaser.GameObjects.Image;
   fogGOs: Phaser.GameObjects.Rectangle[];
   fogRenderer: FogRenderer;
@@ -98,7 +104,7 @@ function spawnTreasureItems(
 }
 
 export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBuildResult {
-  const { seed, depth, progress, inputAdapter } = input;
+  const { seed, depth, progress, inputAdapter, enemyCooldownBonus = 0 } = input;
 
   const rng = mulberry32(seed ^ (depth * 0x9e3779b9));
   const lootRng = mulberry32(seed ^ (depth * 0x1337beef));
@@ -151,6 +157,12 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
   const merchantRoomIdx  = floor.rooms.length > 5 ? pickSpecialRoom(6) : -1;
   const arenaRoomIdx     = floor.rooms.length > 6 ? pickSpecialRoom() : -1;
   const artifactRoomIdx  = depth >= 5 && floor.rooms.length > 7 ? pickSpecialRoom(4) : -1;
+  const relicRoomIdx     = depth >= 3 && floor.rooms.length > 8 ? pickSpecialRoom(4) : -1;
+  const npcRoom1Idx      = floor.rooms.length > 5  ? pickSpecialRoom(4) : -1;
+  const npcRoom2Idx      = floor.rooms.length > 7  ? pickSpecialRoom(4) : -1;
+  const portalRoomIdx    = depth >= 8 && floor.rooms.length > 9 ? pickSpecialRoom(5) : -1;
+  const eliteRoomIdx     = depth >= 5  && floor.rooms.length > 8  ? pickSpecialRoom(4) : -1;
+  const densityRoomIdx   = depth >= 8  && floor.rooms.length > 9  ? pickSpecialRoom(4) : -1;
 
   const skipRooms: number[] = [0];
   if (isBossFloor && bossIdx >= 0) skipRooms.push(bossIdx);
@@ -159,6 +171,12 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
   if (fountainRoomIdx >= 0) skipRooms.push(fountainRoomIdx);
   if (merchantRoomIdx >= 0) skipRooms.push(merchantRoomIdx);
   if (artifactRoomIdx >= 0) skipRooms.push(artifactRoomIdx);
+  if (relicRoomIdx >= 0) skipRooms.push(relicRoomIdx);
+  if (npcRoom1Idx >= 0) skipRooms.push(npcRoom1Idx);
+  if (npcRoom2Idx >= 0) skipRooms.push(npcRoom2Idx);
+  if (portalRoomIdx >= 0) skipRooms.push(portalRoomIdx);
+  if (eliteRoomIdx >= 0) skipRooms.push(eliteRoomIdx);
+  if (densityRoomIdx >= 0) skipRooms.push(densityRoomIdx);
 
   const enemies = spawnEnemies(floor, rng, {
     minPerRoom: 0,
@@ -168,10 +186,30 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
   });
   const boss = spawnBoss(floor, depth, rng);
   if (boss) enemies.push(boss);
+
+  if (eliteRoomIdx >= 0) {
+    for (const e of spawnEliteRoom(floor.rooms[eliteRoomIdx]!, floor, rng, depth)) enemies.push(e);
+  }
+  if (densityRoomIdx >= 0) {
+    for (const e of spawnDensityRoom(floor.rooms[densityRoomIdx]!, floor, rng, depth)) enemies.push(e);
+  }
+
   const items: Item[] = [];
 
   if (treasureRoomIdx >= 0) {
     spawnTreasureItems(floor, depth, items, rng, floor.rooms[treasureRoomIdx]!);
+  }
+
+  if (densityRoomIdx >= 0) {
+    const dr = floor.rooms[densityRoomIdx]!;
+    const dc = roomCenter(dr);
+    if (floor.isWalkable(dc.x, dc.y)) {
+      const equipKinds: ReadonlyArray<ItemKind> = [
+        "dagger", "sword", "bow", "leather_armor", "chain_mail", "iron_helmet", "swift_boots",
+      ];
+      const kind = rng.pick(equipKinds);
+      items.push(makeItem(dc.x, dc.y, kind, rollTier(depth, rng), 1));
+    }
   }
 
   if (arenaRoomIdx >= 0) {
@@ -187,7 +225,9 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
         const key = `${ex},${ey}`;
         if (arenaTaken.has(key) || !floor.isWalkable(ex, ey)) continue;
         arenaTaken.add(key);
-        enemies.push(new Enemy(ex, ey, rng.pick(arenaPool)));
+        const arenaEnemy = new Enemy(ex, ey, rng.pick(arenaPool));
+        if (depth >= 3 && rng.next() < eliteChanceForDepth(depth)) applyEliteModifier(arenaEnemy, rng);
+        enemies.push(arenaEnemy);
         break;
       }
     }
@@ -201,15 +241,44 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
     }
   }
 
+  if (relicRoomIdx >= 0) {
+    const rr = floor.rooms[relicRoomIdx]!;
+    const rc = roomCenter(rr);
+    if (floor.isWalkable(rc.x, rc.y)) {
+      items.push(makeItem(rc.x, rc.y, rng.pick(RELIC_KINDS)));
+    }
+  }
+
+  // ── NPCs ─────────────────────────────────────────────────────────────────
+  const npcs: NPC[] = [];
+  const usedNpcKinds = new Set<import("../entities/NPC").NpcKind>();
+  for (const roomIdx of [npcRoom1Idx, npcRoom2Idx]) {
+    if (roomIdx < 0) continue;
+    const nr = floor.rooms[roomIdx]!;
+    const nc = roomCenter(nr);
+    if (floor.isWalkable(nc.x, nc.y)) {
+      const kind = pickNpcKind(depth, rng, usedNpcKinds);
+      usedNpcKinds.add(kind);
+      npcs.push(makeNpc(nc.x, nc.y, kind));
+    }
+  }
+
   const propsSkip = [
     0,
     ...(isBossFloor && bossIdx >= 0 ? [bossIdx] : []),
     ...(fountainRoomIdx >= 0 ? [fountainRoomIdx] : []),
     ...(merchantRoomIdx >= 0 ? [merchantRoomIdx] : []),
     ...(artifactRoomIdx >= 0 ? [artifactRoomIdx] : []),
+    ...(relicRoomIdx >= 0 ? [relicRoomIdx] : []),
   ];
   const props = spawnProps(floor, rng, { skipRoomIndices: propsSkip });
   const propGOs = new Map<Prop, Phaser.GameObjects.Image>();
+
+  if (portalRoomIdx >= 0) {
+    const pr = floor.rooms[portalRoomIdx]!;
+    const pc = roomCenter(pr);
+    if (floor.isWalkable(pc.x, pc.y)) props.push(makeProp(pc.x, pc.y, "portal"));
+  }
 
   if (fountainRoomIdx >= 0) {
     const fr = floor.rooms[fountainRoomIdx]!;
@@ -248,7 +317,7 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
   }
 
   for (const enemy of enemies) {
-    enemy.cooldown = 0.1 + lootRng.next() * 0.2;
+    enemy.cooldown = 0.1 + lootRng.next() * 0.2 + enemyCooldownBonus;
   }
 
   const exitRevealed = !isBossFloor || boss === null;
@@ -286,6 +355,17 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
     itemGOs.set(item, go);
     entityLayer.add(go);
   }
+  const npcGOs = new Map<NPC, Phaser.GameObjects.Image>();
+  for (const npc of npcs) {
+    const go = scene.add.image(
+      npc.gridPos.x * TILE_SIZE + TILE_SIZE / 2,
+      npc.gridPos.y * TILE_SIZE + TILE_SIZE / 2,
+      NPC_TEX_MAP[npc.kind],
+    ).setOrigin(0.5).setDisplaySize(TILE_SIZE * 1.5, TILE_SIZE * 1.5);
+    npcGOs.set(npc, go);
+    entityLayer.add(go);
+  }
+
   for (const e of enemies) {
     const go = scene.add.image(
       e.gridPos.x * TILE_SIZE + TILE_SIZE / 2,
@@ -294,12 +374,17 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
     )
       .setOrigin(0.5)
       .setScale(ENEMY_SCALE_MAP[e.kind]);
+    if (e.elite) go.setTint(0xFFD700);
     enemyGOs.set(e, go);
     entityLayer.add(go);
   }
+  const playerTexKey = progress.classId ? `_class_${progress.classId}` : TEX.PLAYER;
   const playerGO = scene.add.image(
-    player.gridPos.x * TILE_SIZE, player.gridPos.y * TILE_SIZE, TEX.PLAYER,
-  ).setOrigin(0);
+    player.gridPos.x * TILE_SIZE + TILE_SIZE / 2,
+    player.gridPos.y * TILE_SIZE + TILE_SIZE / 2,
+    playerTexKey,
+    progress.classId ? 0 : undefined,
+  ).setOrigin(0.5).setDisplaySize(TILE_SIZE * 3, TILE_SIZE * 3);
   entityLayer.add(playerGO);
 
   // ── telegraph layer ─────────────────────────────────────────────
@@ -333,8 +418,9 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
 
   return {
     lootRng, floor, player, enemies, items, props,
-    bossRoomIdx, arenaRoomIdx, exitRevealed, exitGO, shopItems,
+    bossRoomIdx, arenaRoomIdx, eliteRoomIdx, densityRoomIdx, exitRevealed, exitGO, shopItems,
     tileLayer, entityLayer, propGOs, itemGOs, enemyGOs, playerGO,
+    npcs, npcGOs,
     fogGOs, fogRenderer, visibility,
     telegraphGfx, mapGfx, miniMapGfx, overlay,
   };

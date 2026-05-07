@@ -8,6 +8,7 @@ import {
   weaponAtkBonus,
 } from "../entities/Item";
 import type { Equipped, PlayerProgress, WeaponMode } from "../entities/PlayerProgress";
+import type { RelicKind } from "../entities/Item";
 import type { ShopItem } from "../entities/Shop";
 import type { Item } from "../entities/Item";
 import { currentEquipmentLabel, equipmentLabel } from "../systems/EquipmentRating";
@@ -56,7 +57,19 @@ export function buildInventoryLines(
     { text: `! Poções Escudo: ${potionsTank} [R]`,                       dy:   74, color: potionsTank     > 0 ? "#4466ff" : "#555555" },
     { text: `Escudo:${potionsShield} [T]  Agilidade:${potionsAgility} [G]`, dy: 112, color: "#88ff66" },
     { text: "[I / Esc] Fechar",                                          dy:  132, color: "#555555" },
+    ...buildRelicLines(progress.relics),
   ];
+}
+
+function buildRelicLines(relics: RelicKind[]): DisplayLine[] {
+  if (relics.length === 0) return [];
+  const lines: DisplayLine[] = [
+    { text: `Reliquias (${relics.length}/3):`, dy: 152, color: "#cc88ff" },
+  ];
+  relics.forEach((r, i) => {
+    lines.push({ text: `  + ${itemDisplayName(r)}`, dy: 168 + i * 16, color: "#cc88ff" });
+  });
+  return lines;
 }
 
 export function buildShopLines(gold: number, shopItems: ShopItem[]): DisplayLine[] {

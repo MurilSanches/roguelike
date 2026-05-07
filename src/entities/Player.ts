@@ -3,7 +3,7 @@ import { lerp } from "../utils/math";
 import { Actor } from "./Actor";
 import type { Stats } from "./Stats";
 
-export const PLAYER_TURN_COOLDOWN = 0.12;
+export const PLAYER_TURN_COOLDOWN = 0.22;
 const LERP_SPEED = 16;
 const TRANSIT_THRESHOLD = 0.05;
 

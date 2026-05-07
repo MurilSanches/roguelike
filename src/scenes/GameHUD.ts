@@ -5,6 +5,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
 import type { Player } from "../entities/Player";
 import type { Enemy } from "../entities/Enemy";
 import type { PlayerProgress, Equipped } from "../entities/PlayerProgress";
+import { activeQuests } from "../systems/QuestSystem";
 import { armorDefBonus, bootsRollReduction, helmetCritReduction, helmetDefBonus, rangedAtkBonus, TIER_NAMES, weaponAtkBonus } from "../entities/Item";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
@@ -44,6 +45,10 @@ export interface HUDState {
   rollCooldownTurns: number;
   selectedArrow: "normal" | "fire" | "poison";
   weaponMode: "auto" | "melee" | "ranged";
+  skill1Cd: number;
+  skill2Cd: number;
+  concentrationReady: boolean;
+  backstabReady: boolean;
   log: MessageLog;
 }
 
@@ -65,8 +70,10 @@ export class GameHUD {
   private bossBar!: Phaser.GameObjects.Rectangle;
   private bossNameText!: Phaser.GameObjects.Text;
   private bossHpText!: Phaser.GameObjects.Text;
+  private skillText!: Phaser.GameObjects.Text;
   private fpsText!: Phaser.GameObjects.Text;
   private fpsFrame = 0;
+  private questTexts: Phaser.GameObjects.Text[] = [];
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -103,6 +110,9 @@ export class GameHUD {
     this.potionText = this.scene.add.text(PAD, PAD + HP_BAR_H + 86, "", {
       fontSize: "12px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.POTION,
     }).setOrigin(0, 0).setScrollFactor(0);
+    this.skillText = this.scene.add.text(PAD, PAD + HP_BAR_H + 102, "", {
+      fontSize: "12px", fontFamily: FONT_FAMILY, color: "#88ddff",
+    }).setOrigin(0, 0).setScrollFactor(0);
     this.depthText = this.scene.add.text(GAME_WIDTH - PAD, PAD, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.DEPTH,
     }).setOrigin(1, 0).setScrollFactor(0);
@@ -135,13 +145,23 @@ export class GameHUD {
       fontSize: "11px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.DARK_GRAY,
     }).setOrigin(1, 1).setScrollFactor(0);
 
+    this.questTexts = [];
+    for (let i = 0; i < 3; i++) {
+      this.questTexts.push(
+        this.scene.add.text(GAME_WIDTH - PAD, PAD + 22 + i * 16, "", {
+          fontSize: "11px", fontFamily: FONT_FAMILY, color: "#ffcc44",
+        }).setOrigin(1, 0).setScrollFactor(0),
+      );
+    }
+
     layer.add([
       this.hpBarBg, this.hpBar, this.hpText, this.levelText,
-      this.meleeText, this.bowText, this.armorText, this.helmetText, this.bootsText, this.potionText,
+      this.meleeText, this.bowText, this.armorText, this.helmetText, this.bootsText, this.potionText, this.skillText,
       this.depthText, this.muteText,
       this.bossNameText, this.bossBarBg, this.bossBar, this.bossHpText,
       this.fpsText,
       ...this.logTexts,
+      ...this.questTexts,
     ]);
   }
 
@@ -153,8 +173,9 @@ export class GameHUD {
     this.hpText.setText(`HP ${hp} / ${maxHp}`);
     this.levelText.setText(`Lv ${s.progress.level}  XP ${s.progress.xp}/${s.progress.xpToNext}`);
     this.potionText.setText(
-      `! ${s.progress.potions}[Q] F:${s.progress.potionsFury}[E] T:${s.progress.potionsTank}[R] S:${s.progress.potionsShield}[T] A:${s.progress.potionsAgility}[G]  Roll[Z]${s.rollCooldownTurns > 0 ? `:${s.rollCooldownTurns}` : ""}`,
+      `! ${s.progress.potions}[H] F:${s.progress.potionsFury}[E] T:${s.progress.potionsTank}[R] S:${s.progress.potionsShield}[T] A:${s.progress.potionsAgility}[G]  Roll[Z]${s.rollCooldownTurns > 0 ? `:${s.rollCooldownTurns}` : ""}`,
     );
+    this.updateSkillText(s);
     this.depthText.setText(
       `${s.themeName} — Andar ${s.depth}  Ouro: ${s.progress.gold}` +
       (s.playerBuffTurns    > 0 ? `  ATK+${s.buffAtk}(${s.playerBuffTurns.toFixed(1)}s)` : "") +
@@ -175,6 +196,31 @@ export class GameHUD {
     if (++this.fpsFrame % 20 === 0) {
       this.fpsText.setText(`FPS: ${Math.round(this.scene.game.loop.actualFps)}`);
     }
+
+    this.updateQuestTracker(s.progress);
+  }
+
+  private updateQuestTracker(progress: PlayerProgress): void {
+    const quests = activeQuests(progress.quests).slice(0, 3);
+    for (let i = 0; i < 3; i++) {
+      const q = quests[i];
+      if (!q) { this.questTexts[i]!.setText(""); continue; }
+      const done = q.completed ? " ✓" : ` ${q.current}/${q.target}`;
+      this.questTexts[i]!.setText(`[M] ${q.description}${done}`);
+      this.questTexts[i]!.setColor(q.completed ? "#44ff88" : "#ffcc44");
+    }
+  }
+
+  private updateSkillText(s: HUDState): void {
+    const cls = s.progress.classId;
+    if (!cls) { this.skillText.setText(""); return; }
+    const fmt = (cd: number, extra?: string): string => {
+      const base = cd > 0 ? `${cd.toFixed(1)}s` : "PRONTO";
+      return extra ? `${base}(${extra})` : base;
+    };
+    const s1 = fmt(s.skill1Cd);
+    const s2 = fmt(s.skill2Cd, s.concentrationReady ? "CRIT!" : s.backstabReady ? "STAB!" : undefined);
+    this.skillText.setText(`[Q]Skill1:${s1}  [F]Skill2:${s2}`);
   }
 
   private updateWeaponText(s: HUDState): void {
@@ -245,7 +291,7 @@ export class GameHUD {
   }
 
   private updateBossBar(enemies: readonly Enemy[]): void {
-    const BOSS_KINDS = new Set(["lich", "dragon", "goblin_king", "orc_king", "troll_king", "ghost_king"]);
+    const BOSS_KINDS = new Set(["lich", "dragon", "goblin_king", "orc_king", "troll_king", "ghost_king", "sun_wukong", "jiangshi", "kun"]);
     const boss = enemies.find(e => BOSS_KINDS.has(e.kind) && !e.isDead);
     if (boss) {
       const r = Math.max(0, boss.stats.hp) / boss.stats.maxHp;
@@ -277,6 +323,16 @@ export class GameHUD {
         return phase2 ? [0xff44ff, "#ff44ff", "* LICH *"] : [0x9c64f0, "#9c64f0", "LICH"];
       }
       case "dragon":       return [0xe03c3c, "#e03c3c", "DRAGAO"];
+      case "sun_wukong": {
+        const p = boss.phase;
+        const label = p >= 3 ? "* SUN WUKONG * (TRANSFORMADO)" : p >= 2 ? "SUN WUKONG (NUVEM)" : "SUN WUKONG";
+        return [0xffcc00, "#ffcc00", label];
+      }
+      case "jiangshi": {
+        const phase2 = boss.phase >= 2;
+        return phase2 ? [0xcc44ff, "#cc44ff", "* JIANGSHI *"] : [0x8866bb, "#8866bb", "JIANGSHI"];
+      }
+      case "kun":          return [0x2277bb, "#2277bb", "KUN"];
       default:             return [0xffffff, "#ffffff", boss.kind.toUpperCase()];
     }
   }

@@ -4,6 +4,8 @@ import type { Stats } from "./Stats";
 
 const TRANSIT_THRESHOLD = 0.05;
 
+export type EliteModifier = "veloz" | "blindado" | "explosivo" | "regenerador" | "espinhoso";
+
 export type EnemyKind =
   | "goblin" | "orc" | "troll" | "skeleton" | "lich" | "dragon"
   | "archer" | "ghost" | "skeleton_triple" | "skeleton_reaper" | "necromancer"
@@ -286,6 +288,20 @@ export class Enemy extends Actor {
   poisonDmg   = 2;
   isClone = false;
   cloneSpawned = false; // nine_tail_fox: clones already summoned
+  stunTurns   = 0;      // skip N turns (Guerreiro Golpe de Escudo)
+  tauntedTimer = 0;     // seconds forced toward player (Bardo Provocação)
+  elite = false;
+  eliteModifier: EliteModifier | null = null;
+  eliteRegenTimer = 0;
+  recoveryCooldown = 0;
+  goldMultiplier = 1;
+  // ── fase 2B: boss-specific flags ────────────────────────────────────────
+  wraithCharged      = false; // ghost_king: next haunt deals ×2
+  usedUndying        = false; // jiangshi: revive-once consumed
+  adrenRushUsed      = false; // orc_king: adrenaline rush spent
+  callToArmsUsed     = false; // orc_king: call to arms spent
+  phylacterySpawned  = false; // lich: phylactery tile created
+  frenzyTurns        = 0;    // goblin_king: remaining frenzy turns
 
   constructor(x: number, y: number, config: EnemyConfig) {
     super({ x, y }, { ...config.stats });

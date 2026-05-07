@@ -7,12 +7,15 @@ import type { Floor } from "../world/Floor";
 import { Tile } from "../world/Tile";
 import { VIS, type VisibilityMap } from "../world/Visibility";
 
+export interface RoomMarker { x: number; y: number; color: number }
+
 export function drawMapOverlay(
   gfx: Phaser.GameObjects.Graphics,
   floor: Floor,
   enemies: Enemy[],
   player: Player,
   theme?: FloorTheme,
+  roomMarkers?: ReadonlyArray<RoomMarker>,
 ): void {
   const TILE_PX = 8;
   const mapW = floor.width * TILE_PX;
@@ -48,6 +51,14 @@ export function drawMapOverlay(
     gfx.fillStyle(0xe03c3c, 1);
     gfx.fillRect(offX + enemy.gridPos.x * TILE_PX + 2, offY + enemy.gridPos.y * TILE_PX + 2, 4, 4);
   }
+
+  if (roomMarkers) {
+    for (const m of roomMarkers) {
+      gfx.fillStyle(m.color, 1);
+      gfx.fillRect(offX + m.x * TILE_PX - 2, offY + m.y * TILE_PX - 2, 6, 6);
+    }
+  }
+
   gfx.fillStyle(0x4ea1ff, 1);
   gfx.fillRect(offX + player.gridPos.x * TILE_PX + 1, offY + player.gridPos.y * TILE_PX + 1, 6, 6);
 }
@@ -59,6 +70,7 @@ export function drawMiniMap(
   player: Player,
   visibility: VisibilityMap,
   exitRevealed: boolean,
+  revealAllEnemies = false,
 ): void {
   const TILE_PX = 2;
   const mapW = floor.width * TILE_PX;
@@ -87,7 +99,8 @@ export function drawMiniMap(
   }
 
   for (const enemy of enemies) {
-    if (enemy.isDead || visibility.get(enemy.gridPos.x, enemy.gridPos.y) !== VIS.VISIBLE) continue;
+    if (enemy.isDead) continue;
+    if (!revealAllEnemies && visibility.get(enemy.gridPos.x, enemy.gridPos.y) !== VIS.VISIBLE) continue;
     gfx.fillStyle(0xe03c3c, 1);
     gfx.fillRect(offX + enemy.gridPos.x * TILE_PX, offY + enemy.gridPos.y * TILE_PX, TILE_PX + 1, TILE_PX + 1);
   }

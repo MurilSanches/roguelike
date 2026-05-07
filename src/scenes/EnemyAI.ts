@@ -1,34 +1,74 @@
 import * as Phaser from "phaser";
-import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
 import {
   AI_NOISE_CHANCE, AI_NOISE_DIST, ATTACK_TELEGRAPH_S,
-  DRAGON_AGGRO_COOLDOWN_S, DRAGON_ARENA_WAVE_GAP_S, DRAGON_ARENA_WAVE_TELEGRAPH_S,
-  DRAGON_CHARGE_TELEGRAPH_S, DRAGON_PHASE2_INVULN_S, DRAGON_TAIL_TELEGRAPH_S,
+  DRAGON_AGGRO_COOLDOWN_S, DRAGON_CHARGE_TELEGRAPH_S, DRAGON_PHASE2_INVULN_S, DRAGON_TAIL_TELEGRAPH_S,
+  ELITE_REGEN_INTERVAL_S,
   ENEMY_COOLDOWN_S, ENEMY_LABEL,
-  LICH_HEX_TURNS, LICH_SPREAD_RANGE, LICH_SPREAD_TELEGRAPH_S,
+  GHOST_KING_PHASE2_COOLDOWN_S, GHOST_KING_PHASE3_COOLDOWN_S,
+  GOBLIN_KING_PHASE2_COOLDOWN_S, GOBLIN_KING_PHASE3_COOLDOWN_S,
+  JIANGSHI_PHASE2_COOLDOWN_S, JIANGSHI_PHASE3_COOLDOWN_S,
+  KUN_PHASE2_COOLDOWN_S, KUN_PHASE3_COOLDOWN_S,
+  LICH_HEX_TURNS, LICH_PHASE2_COOLDOWN_S, LICH_PHASE3_COOLDOWN_S,
+  ORC_KING_PHASE2_COOLDOWN_S, ORC_KING_PHASE3_COOLDOWN_S,
+  DRAGON_PHASE3_COOLDOWN_S,
+  SUN_WUKONG_PHASE2_COOLDOWN_S, SUN_WUKONG_PHASE3_COOLDOWN_S,
+  TROLL_KING_PHASE2_COOLDOWN_S, TROLL_KING_PHASE3_COOLDOWN_S,
+  BOSS_PHASE2_HP, BOSS_PHASE3_HP, DRAGON_PHASE2_HP, DRAGON_PHASE3_HP,
+  JI_SUMMON_CD, JI_CURSE_DEF_CD,
+  GK_FRENZY_CD,
+  SW_CLOUD_STEP_CD,
+  OK_BATTLE_CRY_CD, OK_SUMMON_ORCS_CD,
 } from "../config/gameConstants";
 import type { Actor } from "../entities/Actor";
-import { Enemy, ENEMY_CONFIGS, type EnemyKind } from "../entities/Enemy";
+import { Enemy, type EnemyKind } from "../entities/Enemy";
 import type { Player } from "../entities/Player";
 import type { Floor } from "../world/Floor";
 import { roomContains } from "../world/Room";
 import {
-  decideGoblin, decideLich, decideDragon, decideGhost, decideReaper, decideNecromancer,
+  decideGoblin, decideLich, decideDragon, decideReaper, decideNecromancer,
   decideGoblinKing, decideOrcKing, decideTrollKing, decideGhostKing,
   decideLong, decideFenghuang, decideQilin, decidePixiu, decideNineTailFox, decideNian,
   decideNineHeadBird, decideJiangshi, decideKun, decideSunWukong,
+  decideGoblinBehavior, decideOrc, decideTroll, decideSkeleton, decideArcher, decideGhostBehavior,
   hasLineOfSight,
   LICH_SPECIAL_COOLDOWN, DRAGON_SPECIAL_COOLDOWN, NECROMANCER_SPECIAL_COOLDOWN,
   GOBLIN_KING_SPECIAL_COOLDOWN, ORC_KING_SPECIAL_COOLDOWN,
   TROLL_KING_SPECIAL_COOLDOWN, GHOST_KING_SPECIAL_COOLDOWN,
   NIAN_SPECIAL_COOLDOWN, NINE_TAIL_FOX_SPECIAL_COOLDOWN,
   JIANGSHI_SPECIAL_COOLDOWN, KUN_SPECIAL_COOLDOWN, SUN_WUKONG_SPECIAL_COOLDOWN,
+  GOBLIN_DASH_COOLDOWN, ORC_SLAM_COOLDOWN, TROLL_STOMP_COOLDOWN,
+  SKELETON_SPEAR_COOLDOWN, ARCHER_SUPPRESSION_COOLDOWN, GHOST_WAIL_COOLDOWN,
 } from "../systems/AISystem";
-import { buildAttackTiles } from "../systems/AttackPatterns";
-import { ENEMY_TEX_MAP } from "./texMaps";
+import {
+  buildAttackTiles, buildBreathConeTiles, buildDragonChargeTiles, buildTailSweepTiles,
+  buildScytheTiles, buildRushTiles, buildRadialTiles, buildHauntTiles,
+  buildNianChargeTiles, buildJiangshiJumpTiles, buildWaveTiles,
+  buildDashAttackTiles, buildKnockbackSlamTiles, buildGroundStompTiles,
+  buildBoneSpearTiles, buildWailTiles, buildSuppressionTiles,
+} from "../systems/AttackPatterns";
+import {
+  lichTeleportTarget, nearbyFreeForSummon, nearbyCorpse,
+  teleportLich, resolveBoneBarrier, resolveSpread, resolveCurse,
+  resolveAoe, resolveSummon, repositionDragonAway,
+  resolveDragonArenaWaves, resolveRevive, resolveSpawnClones,
+  // fase 2B
+  resolveRockThrow, resolveWarCry, resolveDoubleStrike, resolveMineField, resolveSacrifice,
+  resolveSoulDrain, resolveWailAoe, resolveBansheeScream, resolveWraithform,
+  resolveStaffSpin, resolveStaffExtend, resolveClone72, resolveHavoc, resolveGoldenStaffSlam,
+  resolveHurlBoulder, resolveBattleCry, resolveSummonOrcs, resolveCleaveArc,
+  resolveGroundShatter, resolveRampage, resolveCallToArms,
+  resolveFrostNova, resolveSoulRip, resolveNecroSurge, resolveDeathCoil,
+  resolveTripleCast, resolveBonePrison, resolvePhylacterySpawn,
+  resolveQiDrain, resolveHopCombo, resolveBloodMissile, resolveBloodNova,
+  resolveTreeSmash, resolveEarthquake, resolveBoulderRoll, resolveTrollWarCry,
+  resolveEarthSpikeFloor, resolveGiantStomp,
+  resolveWingGust, resolveClawRake, resolveInferno, resolveDragonRoar,
+  resolveMultiBreath, resolveMeteorRain,
+  resolveTidalPressure, resolveDeepCurrent, resolveSeaSurge, resolveTsunami,
+  resolveVoidWave, resolveAbyssalPull, resolveTidalApocalypse,
+} from "./BossActions";
 import { manhattan } from "../utils/math";
-import { bresenhamLine } from "../utils/grid";
 import type { Rng } from "../utils/rng";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
@@ -65,6 +105,17 @@ export interface EnemyAIContext {
   isTileLit: (x: number, y: number) => boolean;
   stealPlayerConsumable: () => void;
   applyPlayerTransform: (turns: number) => void;
+  playerHasArtifact: () => boolean;
+  isSmokyTile?: (x: number, y: number) => boolean;
+  // fase 2B
+  applyPlayerKnockback: (dx: number, dy: number) => void;
+  applyPlayerStun: (turns: number) => void;
+  applyPlayerCurseDefense: (amount: number, turns: number) => void;
+  applyPlayerStiffness: (turns: number) => void;
+  recentDeaths: Array<{ x: number; y: number; kind: EnemyKind }>;
+  igniteTile?: (x: number, y: number) => void;
+  spawnPhylactery?: (x: number, y: number) => void;
+  playerShadowActive?: () => boolean;
 }
 
 export class EnemyAI {
@@ -77,10 +128,35 @@ export class EnemyAI {
     for (const enemy of ctx.enemies) {
       if (enemy.isDead) continue;
 
+      // Passive time-based status updates (every frame)
+      if (enemy.tauntedTimer > 0) enemy.tauntedTimer = Math.max(0, enemy.tauntedTimer - dt);
+      if (enemy.recoveryCooldown > 0) {
+        enemy.recoveryCooldown = Math.max(0, enemy.recoveryCooldown - dt);
+        const go = ctx.enemyGOs.get(enemy);
+        if (go) {
+          if (enemy.recoveryCooldown > 0) go.setTint(0x888888);
+          else go.clearTint();
+        }
+      }
+
+      if (enemy.eliteModifier === "regenerador" && enemy.stats.hp < enemy.stats.maxHp) {
+        enemy.eliteRegenTimer -= dt;
+        if (enemy.eliteRegenTimer <= 0) {
+          enemy.stats.hp = Math.min(enemy.stats.maxHp, enemy.stats.hp + 1);
+          enemy.eliteRegenTimer = ELITE_REGEN_INTERVAL_S;
+        }
+      }
+
       enemy.cooldown -= dt;
       if (enemy.cooldown > 0) continue;
 
       enemy.cooldown = this.enemyCooldown(enemy);
+
+      // Recovery: skip action while still recovering from last attack
+      if (enemy.recoveryCooldown > 0) continue;
+
+      // Stun: skip this turn
+      if (enemy.stunTurns > 0) { enemy.stunTurns--; continue; }
 
       if (enemy.regenPerTurn > 0 && enemy.stats.hp < enemy.stats.maxHp) {
         enemy.stats.hp = Math.min(enemy.stats.maxHp, enemy.stats.hp + enemy.regenPerTurn);
@@ -98,67 +174,162 @@ export class EnemyAI {
       }
 
       if (enemy.kind === "lich") {
-        if (enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp / 2) {
+        if (enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE2_HP) {
           enemy.phase = 2;
-          this.teleportLich(enemy);
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          teleportLich(enemy, ctx);
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x9c64f0, 20, 600);
           ctx.log.push("O Lich entra em fúria!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          teleportLich(enemy, ctx);
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x9c64f0, 30, 800);
+          ctx.log.push("O Lich invoca poder supremo!", "death");
         }
       }
-      if (enemy.kind === "dragon" && enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * 0.66) {
-        enemy.phase = 2;
-        enemy.invulnerableFor = DRAGON_PHASE2_INVULN_S;
-        this.repositionDragonAway(enemy);
-        this.resolveDragonArenaWaves(enemy);
-        enemy.specialCooldown = DRAGON_SPECIAL_COOLDOWN;
-        ctx.log.push("O Dragao alca voo e incendeia a arena!", "death");
+      if (enemy.kind === "dragon") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * DRAGON_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = DRAGON_PHASE2_INVULN_S;
+          enemy.specialCooldown = 0;
+          repositionDragonAway(enemy, ctx);
+          resolveDragonArenaWaves(enemy, ctx);
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xff6600, 25, 700);
+          ctx.log.push("O Dragão alça voo e incendeia a arena!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * DRAGON_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xff2200, 35, 900);
+          ctx.log.push("O Dragão entra em modo de destruição total!", "death");
+        }
       }
-      if (enemy.kind === "goblin_king" && enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp / 2) {
-        enemy.phase = 2;
-        ctx.log.push("O Rei Goblin fica furioso!", "death");
+      if (enemy.kind === "goblin_king") {
+        if (enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x88ff44, 18, 500);
+          ctx.log.push("O Rei Goblin fica furioso!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x44ff00, 25, 700);
+          ctx.log.push("O Rei Goblin entra em frenesi total!", "death");
+        }
       }
-      if (enemy.kind === "orc_king" && enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp / 2) {
-        enemy.phase = 2;
-        ctx.log.push("O Rei Orc entra em frenesi!", "death");
+      if (enemy.kind === "orc_king") {
+        if (enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xff8800, 20, 600);
+          ctx.log.push("O Rei Orc entra em frenesi!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xff4400, 30, 800);
+          ctx.log.push("O Rei Orc chama seu exército!", "death");
+        }
       }
-      if (enemy.kind === "troll_king" && enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp / 2) {
-        enemy.phase = 2;
-        ctx.log.push("O Rei Troll uiva de raiva!", "death");
+      if (enemy.kind === "troll_king") {
+        if (enemy.phase === 1 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x44aa44, 18, 500);
+          ctx.log.push("O Rei Troll uiva de raiva!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp < enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x226622, 25, 700);
+          ctx.log.push("O Rei Troll regenera em velocidade dobrada!", "death");
+        }
       }
-      if (enemy.kind === "ghost_king" && enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * 0.6) {
-        enemy.phase = 2;
-        enemy.invulnerableFor = 0;
-        this.teleportLich(enemy);
-        ctx.log.push("O Rei Fantasma materializa e ataca!", "death");
+      if (enemy.kind === "ghost_king") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0;
+          enemy.specialCooldown = 0;
+          teleportLich(enemy, ctx);
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xaaccff, 20, 600);
+          ctx.log.push("O Rei Fantasma materializa e ataca!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x8899ff, 28, 800);
+          ctx.log.push("O Rei Fantasma assume forma de banshee!", "death");
+        }
       }
-      if (enemy.kind === "sun_wukong" && enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * 0.66) {
-        enemy.phase = 2;
-        ctx.log.push("Sun Wukong monta em sua nuvem!", "death");
+      if (enemy.kind === "sun_wukong") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * 0.66) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xffdd00, 22, 600);
+          ctx.log.push("Sun Wukong monta em sua nuvem!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * 0.33) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xffaa00, 30, 800);
+          ctx.log.push("Sun Wukong usa suas 72 transformações!", "death");
+        }
       }
-      if (enemy.kind === "sun_wukong" && enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * 0.33) {
-        enemy.phase = 3;
-        ctx.log.push("Sun Wukong usa suas 72 transformações!", "death");
+      if (enemy.kind === "jiangshi") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xcc2244, 20, 600);
+          ctx.log.push("O Jiangshi salta mais agressivamente!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x880022, 30, 800);
+          ctx.log.push("O Jiangshi libera poder sombrio!", "death");
+        }
       }
-      if (enemy.kind === "jiangshi" && enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * 0.5) {
-        enemy.phase = 2;
-        ctx.log.push("O Jiangshi salta mais agressivamente!", "death");
+      if (enemy.kind === "kun") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x2299ff, 22, 600);
+          ctx.log.push("O Kun enche a arena de ondas!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x0044cc, 32, 900);
+          ctx.log.push("O Kun desencadeia o poder abissal!", "death");
+        }
       }
-      if (enemy.kind === "kun" && enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * 0.5) {
-        enemy.phase = 2;
-        ctx.log.push("O Kun enche a arena de ondas!", "death");
-      }
-      // Ghost King phase 1: keep invulnerableFor alive each tick (ethereal form)
+      // Ghost King phase 1: ethereal (invulnerable) until it haunts; vulnerable while specialCooldown > 0
       if (enemy.kind === "ghost_king" && enemy.phase === 1) {
-        enemy.invulnerableFor = 1.0;
+        enemy.invulnerableFor = enemy.specialCooldown === 0 ? 1.0 : 0;
       } else if (enemy.invulnerableFor > 0) {
         enemy.invulnerableFor = Math.max(0, enemy.invulnerableFor - dt);
       }
       const BOSS_KINDS_COOLDOWN = new Set([
         "lich", "dragon", "necromancer", "goblin_king", "orc_king", "troll_king", "ghost_king",
         "nian", "nine_tail_fox", "jiangshi", "kun", "sun_wukong",
+        "goblin", "orc", "troll", "skeleton", "archer", "ghost",
       ]);
       if (BOSS_KINDS_COOLDOWN.has(enemy.kind) && enemy.specialCooldown > 0) {
         enemy.specialCooldown--;
       }
+
+      // Bandoleiro shadow mode: enemies can't sense the player
+      if (ctx.playerShadowActive?.()) continue;
 
       const baseCtx = {
         self: enemy.gridPos,
@@ -168,11 +339,19 @@ export class EnemyAI {
         isWalkable: (x: number, y: number) => ctx.floor.isWalkable(x, y),
         isBlockedByActor: (x: number, y: number) => ctx.actorAt(x, y) !== null || ctx.propBlocksAt(x, y),
         rangedRange: enemy.rangedRange,
+        allyPositions: ctx.enemies.filter(e => !e.isDead && e !== enemy).map(e => e.gridPos),
       };
       const bossCtx = { ...baseCtx, phase: enemy.phase, specialCooldown: enemy.specialCooldown };
       const playerInLight = ctx.isTileLit(ctx.player.gridPos.x, ctx.player.gridPos.y);
       const selfInLight   = ctx.isTileLit(enemy.gridPos.x, enemy.gridPos.y);
-      const action = this.decideAction(enemy, baseCtx, bossCtx, playerInLight, selfInLight);
+      let action = this.decideAction(enemy, baseCtx, bossCtx, playerInLight, selfInLight);
+
+      // Taunt: prevent special abilities, force move/attack toward player
+      if (enemy.tauntedTimer > 0 && action.kind !== "move" && action.kind !== "attack" && action.kind !== "wait") {
+        const tdx = Math.sign(ctx.player.gridPos.x - enemy.gridPos.x);
+        const tdy = Math.sign(ctx.player.gridPos.y - enemy.gridPos.y);
+        action = (tdx !== 0 || tdy !== 0) ? { kind: "move", dx: tdx, dy: tdy } : { kind: "wait" };
+      }
 
       if (action.kind === "move") {
         let mdx = action.dx;
@@ -192,9 +371,23 @@ export class EnemyAI {
           ? ctx.floor.inBounds(tx, ty)
           : ctx.floor.isWalkable(tx, ty);
         if (passable && !ctx.actorAt(tx, ty)) {
+          const prevX = enemy.gridPos.x;
+          const prevY = enemy.gridPos.y;
           enemy.commitMove(mdx, mdy);
+          if (enemy.kind === "dragon" && enemy.phase >= 2) {
+            ctx.igniteTile?.(prevX, prevY);
+          }
         }
       } else if (action.kind === "attack") {
+        // Smoke: enemies in smoke cloud cannot initiate attacks
+        if (ctx.isSmokyTile?.(enemy.gridPos.x, enemy.gridPos.y)) {
+          const sdx = Math.sign(ctx.player.gridPos.x - enemy.gridPos.x);
+          const sdy = Math.sign(ctx.player.gridPos.y - enemy.gridPos.y);
+          const stx = enemy.gridPos.x + sdx;
+          const sty = enemy.gridPos.y + sdy;
+          const spassable = enemy.ignoresWalls ? ctx.floor.inBounds(stx, sty) : ctx.floor.isWalkable(stx, sty);
+          if (spassable && !ctx.actorAt(stx, sty)) enemy.commitMove(sdx, sdy);
+        } else {
         const isRanged = (enemy.rangedRange ?? 0) > 0
           && manhattan(enemy.gridPos, action.target) > 1;
         if (isRanged) {
@@ -218,20 +411,21 @@ export class EnemyAI {
             isRanged: false,
           });
         }
+        } // end smoke else
       } else if (action.kind === "wait") {
         if (!this.enemyCanSeePlayer(enemy)) this.patrolEnemy(enemy);
       } else if (action.kind === "summon") {
         const summonKind = action.enemyKind;
-        this.resolveSummon(enemy, action.pos.x, action.pos.y, summonKind);
-        const second = this.nearbyFreeForSummon(enemy.gridPos.x, enemy.gridPos.y);
-        if (second) this.resolveSummon(enemy, second.x, second.y, summonKind);
+        resolveSummon(enemy, action.pos.x, action.pos.y, ctx, this.scene, summonKind);
+        const second = nearbyFreeForSummon(enemy.gridPos.x, enemy.gridPos.y, ctx);
+        if (second) resolveSummon(enemy, second.x, second.y, ctx, this.scene, summonKind);
         if (enemy.kind === "goblin_king") {
           enemy.specialCooldown = Math.max(1, GOBLIN_KING_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 15));
         } else {
           enemy.specialCooldown = Math.max(1, LICH_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
         }
       } else if (action.kind === "aoe") {
-        this.resolveAoe(enemy, action.radius);
+        resolveAoe(enemy, action.radius, ctx, this.scene);
         if (enemy.kind === "orc_king") {
           enemy.specialCooldown = Math.max(1, ORC_KING_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 15));
         } else {
@@ -239,13 +433,13 @@ export class EnemyAI {
         }
         if (ctx.player.isDead) { ctx.scheduleGameOver(); return; }
       } else if (action.kind === "spread") {
-        this.resolveSpread(enemy);
+        resolveSpread(enemy, ctx);
         enemy.specialCooldown = Math.max(1, LICH_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
       } else if (action.kind === "curse") {
-        this.resolveCurse(enemy, action.radius);
+        resolveCurse(enemy, action.radius, ctx);
         enemy.specialCooldown = Math.max(1, LICH_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
       } else if (action.kind === "breath") {
-        const pts = this.buildBreathConeTiles(enemy.gridPos, action.target);
+        const pts = buildBreathConeTiles(enemy.gridPos, action.target);
         ctx.pendingAttacks.push({
           attacker: enemy,
           targetTiles: pts,
@@ -258,7 +452,7 @@ export class EnemyAI {
       } else if (action.kind === "charge") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildDragonChargeTiles(enemy, action.target),
+          targetTiles: buildDragonChargeTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: DRAGON_CHARGE_TELEGRAPH_S,
           isRanged: false,
@@ -272,7 +466,7 @@ export class EnemyAI {
       } else if (action.kind === "tail_sweep") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildTailSweepTiles(enemy, action.target),
+          targetTiles: buildTailSweepTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: DRAGON_TAIL_TELEGRAPH_S,
           isRanged: false,
@@ -280,7 +474,7 @@ export class EnemyAI {
         });
         enemy.specialCooldown = Math.max(2, DRAGON_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
       } else if (action.kind === "bone_barrier") {
-        this.resolveBoneBarrier(enemy);
+        resolveBoneBarrier(enemy, ctx);
         enemy.specialCooldown = Math.max(1, LICH_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
       } else if (action.kind === "hex") {
         ctx.applyHex(LICH_HEX_TURNS);
@@ -289,7 +483,7 @@ export class EnemyAI {
       } else if (action.kind === "scythe") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildScytheTiles(enemy, action.target),
+          targetTiles: buildScytheTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S * 0.9,
           isRanged: false,
@@ -298,7 +492,7 @@ export class EnemyAI {
       } else if (action.kind === "rush") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildRushTiles(enemy, action.target),
+          targetTiles: buildRushTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S * 0.8,
           isRanged: false,
@@ -308,7 +502,7 @@ export class EnemyAI {
       } else if (action.kind === "radial") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildRadialTiles(enemy),
+          targetTiles: buildRadialTiles(enemy.gridPos, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S,
           isRanged: false,
@@ -316,9 +510,10 @@ export class EnemyAI {
         });
         enemy.specialCooldown = Math.max(1, TROLL_KING_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 15));
       } else if (action.kind === "haunt") {
+        ctx.log.push("O Rei Fantasma se materializa!", "death");
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildHauntTiles(action.radius),
+          targetTiles: buildHauntTiles(ctx.player.gridPos, action.radius, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S,
           isRanged: false,
@@ -326,7 +521,7 @@ export class EnemyAI {
         });
         enemy.specialCooldown = Math.max(1, GHOST_KING_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 15));
       } else if (action.kind === "revive") {
-        this.resolveRevive(enemy, action.pos, action.enemyKind);
+        resolveRevive(enemy, action.pos, action.enemyKind, ctx, this.scene);
         enemy.specialCooldown = NECROMANCER_SPECIAL_COOLDOWN;
       } else if (action.kind === "teleport") {
         const pos = action.pos;
@@ -346,20 +541,20 @@ export class EnemyAI {
       } else if (action.kind === "eight_dir") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildRadialTiles(enemy),
+          targetTiles: buildRadialTiles(enemy.gridPos, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S,
           isRanged: false,
           kind: "eight_dir",
         });
       } else if (action.kind === "spawn_clones") {
-        this.resolveSpawnClones(enemy);
+        resolveSpawnClones(enemy, ctx, this.scene);
         enemy.cloneSpawned = true;
         enemy.specialCooldown = NINE_TAIL_FOX_SPECIAL_COOLDOWN;
       } else if (action.kind === "charge_dark") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildNianChargeTiles(enemy, action.target),
+          targetTiles: buildNianChargeTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S * 0.7,
           isRanged: false,
@@ -369,7 +564,7 @@ export class EnemyAI {
       } else if (action.kind === "jump_attack") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildJiangshiJumpTiles(enemy, action.target),
+          targetTiles: buildJiangshiJumpTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.inBounds(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S * 0.8,
           isRanged: false,
@@ -379,7 +574,7 @@ export class EnemyAI {
       } else if (action.kind === "wave") {
         ctx.pendingAttacks.push({
           attacker: enemy,
-          targetTiles: this.buildWaveTiles(enemy, action.dir),
+          targetTiles: buildWaveTiles(enemy.gridPos, action.dir, (x, y) => ctx.floor.isWalkable(x, y)),
           elapsed: 0,
           duration: ATTACK_TELEGRAPH_S * 1.2,
           isRanged: false,
@@ -392,6 +587,244 @@ export class EnemyAI {
         ctx.applyPlayerTransform(3);
         ctx.log.push("Sun Wukong copia seus atributos!", "death");
         enemy.specialCooldown = SUN_WUKONG_SPECIAL_COOLDOWN;
+      } else if (action.kind === "dash_attack") {
+        const dx = Math.sign(action.target.x - enemy.gridPos.x);
+        const dy = Math.sign(action.target.y - enemy.gridPos.y);
+        for (let step = 0; step < 2; step++) {
+          const nx = enemy.gridPos.x + dx;
+          const ny = enemy.gridPos.y + dy;
+          if (!ctx.floor.isWalkable(nx, ny) || ctx.actorAt(nx, ny)) break;
+          enemy.gridPos.x = nx;
+          enemy.gridPos.y = ny;
+        }
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: buildDashAttackTiles(enemy.gridPos, action.target, 2, (x, y) => ctx.floor.isWalkable(x, y)),
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S * 0.7,
+          isRanged: false,
+          kind: "dash_attack",
+        });
+        enemy.specialCooldown = GOBLIN_DASH_COOLDOWN;
+      } else if (action.kind === "knockback_slam") {
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: buildKnockbackSlamTiles(action.target),
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S,
+          isRanged: false,
+          kind: "knockback_slam",
+        });
+        enemy.specialCooldown = ORC_SLAM_COOLDOWN;
+      } else if (action.kind === "ground_stomp") {
+        ctx.log.push("O Troll esmaga o chao!", "death");
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: buildGroundStompTiles(enemy.gridPos, (x, y) => ctx.floor.isWalkable(x, y)),
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S * 1.2,
+          isRanged: false,
+          kind: "ground_stomp",
+        });
+        enemy.specialCooldown = TROLL_STOMP_COOLDOWN;
+      } else if (action.kind === "bone_spear") {
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: buildBoneSpearTiles(enemy.gridPos, action.dir, 3, (x, y) => ctx.floor.isWalkable(x, y)),
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S * 0.8,
+          isRanged: false,
+          kind: "bone_spear",
+        });
+        enemy.specialCooldown = SKELETON_SPEAR_COOLDOWN;
+      } else if (action.kind === "wail") {
+        ctx.log.push("O Fantasma uiva horrivelmente!", "death");
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: buildWailTiles(enemy.gridPos, action.radius, (x, y) => ctx.floor.isWalkable(x, y)),
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S,
+          isRanged: false,
+          kind: "wail",
+        });
+        enemy.specialCooldown = GHOST_WAIL_COOLDOWN;
+      } else if (action.kind === "suppression") {
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: buildSuppressionTiles(enemy.gridPos, action.target, (x, y) => ctx.floor.isWalkable(x, y)),
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S * 0.9,
+          isRanged: false,
+          kind: "suppression",
+        });
+        enemy.specialCooldown = ARCHER_SUPPRESSION_COOLDOWN;
+      } else if (action.kind === "curse_hex") {
+        ctx.applyHex(3);
+        ctx.log.push("O Necromante inverte seus controles!", "death");
+        enemy.specialCooldown = 7;
+      }
+      // ── fase 2B: new action resolvers ─────────────────────────────────────
+      else if (action.kind === "rock_throw") {
+        resolveRockThrow(enemy, action.target, ctx);
+      } else if (action.kind === "war_cry") {
+        resolveWarCry(enemy, ctx);
+      } else if (action.kind === "double_strike") {
+        resolveDoubleStrike(enemy, action.target, ctx);
+      } else if (action.kind === "mine_field") {
+        resolveMineField(enemy, ctx);
+      } else if (action.kind === "frenzy") {
+        enemy.frenzyTurns = 4;
+        enemy.specialCooldown = GK_FRENZY_CD;
+        ctx.log.push("O Rei Goblin entra em frenesi! Velocidade máxima!", "death");
+      } else if (action.kind === "sacrifice") {
+        resolveSacrifice(enemy, ctx);
+      } else if (action.kind === "soul_drain") {
+        resolveSoulDrain(enemy, action.target, ctx);
+      } else if (action.kind === "wail_aoe") {
+        resolveWailAoe(enemy, action.radius, ctx);
+      } else if (action.kind === "banshee_shriek") {
+        resolveBansheeScream(enemy, action.radius, ctx);
+      } else if (action.kind === "spirit_split") {
+        resolveSpawnClones(enemy, ctx, this.scene);
+        enemy.specialCooldown = 5;
+      } else if (action.kind === "possession") {
+        const corpse = nearbyCorpse(enemy.gridPos.x, enemy.gridPos.y, 8, ctx);
+        if (corpse) { resolveRevive(enemy, corpse, corpse.kind, ctx, this.scene); }
+        enemy.specialCooldown = 5;
+      } else if (action.kind === "wraithform") {
+        resolveWraithform(enemy, ctx);
+      } else if (action.kind === "staff_spin") {
+        resolveStaffSpin(enemy, ctx);
+      } else if (action.kind === "cloud_step") {
+        const pos = lichTeleportTarget(ctx);
+        if (pos) {
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xffcc00, 10, 400);
+          enemy.gridPos.x = pos.x; enemy.gridPos.y = pos.y;
+          enemy.renderPos.x = pos.x; enemy.renderPos.y = pos.y;
+        }
+        enemy.specialCooldown = SW_CLOUD_STEP_CD;
+      } else if (action.kind === "staff_extend") {
+        resolveStaffExtend(enemy, action.dir, ctx);
+      } else if (action.kind === "clone_72") {
+        resolveClone72(enemy, ctx, this.scene);
+      } else if (action.kind === "havoc") {
+        resolveHavoc(enemy, ctx);
+      } else if (action.kind === "golden_staff_slam") {
+        resolveGoldenStaffSlam(enemy, action.radius, ctx);
+      } else if (action.kind === "hurl_boulder") {
+        resolveHurlBoulder(enemy, action.target, ctx);
+      } else if (action.kind === "battle_cry") {
+        resolveBattleCry(enemy, ctx);
+        enemy.specialCooldown = OK_BATTLE_CRY_CD;
+      } else if (action.kind === "summon_orcs") {
+        resolveSummonOrcs(enemy, ctx, this.scene);
+        enemy.specialCooldown = OK_SUMMON_ORCS_CD;
+      } else if (action.kind === "cleave_arc") {
+        resolveCleaveArc(enemy, action.dir, ctx);
+      } else if (action.kind === "ground_shatter") {
+        resolveGroundShatter(enemy, ctx);
+      } else if (action.kind === "adrenaline_rush") {
+        enemy.stats.hp = Math.min(enemy.stats.maxHp, enemy.stats.hp + 25);
+        enemy.adrenRushUsed = true;
+        enemy.specialCooldown = 1;
+        ctx.log.push("Adrenalina! O Rei Orc cura 25 HP!", "death");
+      } else if (action.kind === "rampage") {
+        resolveRampage(enemy, ctx);
+      } else if (action.kind === "call_to_arms") {
+        resolveCallToArms(enemy, ctx, this.scene);
+      } else if (action.kind === "frost_nova") {
+        resolveFrostNova(enemy, action.radius, ctx);
+      } else if (action.kind === "soul_rip") {
+        resolveSoulRip(enemy, action.target, ctx);
+      } else if (action.kind === "necro_surge") {
+        resolveNecroSurge(enemy, ctx, this.scene, ctx.recentDeaths);
+      } else if (action.kind === "death_coil") {
+        resolveDeathCoil(enemy, action.t1, action.t2, ctx);
+      } else if (action.kind === "triple_cast") {
+        resolveTripleCast(enemy, ctx);
+      } else if (action.kind === "bone_prison") {
+        resolveBonePrison(enemy, ctx);
+      } else if (action.kind === "phylactery_spawn") {
+        resolvePhylacterySpawn(enemy, ctx);
+      } else if (action.kind === "qi_drain") {
+        resolveQiDrain(enemy, ctx);
+      } else if (action.kind === "hop_combo") {
+        resolveHopCombo(enemy, action.target, ctx);
+      } else if (action.kind === "blood_missile") {
+        resolveBloodMissile(enemy, action.target, ctx);
+      } else if (action.kind === "summon_jiangshi_action") {
+        const pos = nearbyFreeForSummon(enemy.gridPos.x, enemy.gridPos.y, ctx);
+        if (pos) resolveSummon(enemy, pos.x, pos.y, ctx, this.scene, "jiangshi");
+        enemy.specialCooldown = JI_SUMMON_CD;
+      } else if (action.kind === "curse_defense") {
+        ctx.applyPlayerCurseDefense(2, 3);
+        enemy.specialCooldown = JI_CURSE_DEF_CD;
+        ctx.log.push("Maldição! DEF -2 por 3 turnos!", "death");
+      } else if (action.kind === "blood_nova") {
+        resolveBloodNova(enemy, action.radius, ctx);
+      } else if (action.kind === "stiffness_field") {
+        ctx.applyPlayerStiffness(4);
+        enemy.specialCooldown = 5;
+      } else if (action.kind === "tree_smash") {
+        resolveTreeSmash(enemy, action.dir, ctx);
+      } else if (action.kind === "earthquake") {
+        resolveEarthquake(enemy, ctx);
+      } else if (action.kind === "boulder_roll") {
+        resolveBoulderRoll(enemy, action.dir, ctx);
+      } else if (action.kind === "war_cry_troll") {
+        resolveTrollWarCry(enemy, ctx);
+      } else if (action.kind === "earth_spike_floor") {
+        resolveEarthSpikeFloor(enemy, ctx);
+      } else if (action.kind === "giant_stomp") {
+        resolveGiantStomp(enemy, ctx);
+      } else if (action.kind === "wing_gust") {
+        resolveWingGust(enemy, ctx);
+      } else if (action.kind === "claw_rake") {
+        resolveClawRake(enemy, action.dir, ctx);
+      } else if (action.kind === "inferno") {
+        resolveInferno(enemy, action.radius, ctx);
+      } else if (action.kind === "dragon_roar") {
+        resolveDragonRoar(enemy, ctx);
+      } else if (action.kind === "multi_breath") {
+        resolveMultiBreath(enemy, ctx);
+      } else if (action.kind === "meteor_rain") {
+        resolveMeteorRain(enemy, ctx);
+      } else if (action.kind === "tidal_pressure") {
+        resolveTidalPressure(enemy, action.radius, ctx);
+      } else if (action.kind === "whirlpool") {
+        // Simplified: 3-tile pull telegraphed as pending attacks
+        const dirs4 = [[1,0],[-1,0],[0,1],[0,-1]] as const;
+        for (const [dx, dy] of dirs4.slice(0, 3)) {
+          const t = { x: enemy.gridPos.x + dx * 3, y: enemy.gridPos.y + dy * 3 };
+          if (ctx.floor.isWalkable(t.x, t.y)) {
+            ctx.pendingAttacks.push({ attacker: enemy, targetTiles: [t], elapsed: -0.5, duration: ATTACK_TELEGRAPH_S * 1.5, isRanged: false, kind: "tidal_pressure" });
+          }
+        }
+        enemy.specialCooldown = 4;
+        ctx.log.push("Redemoinho!", "death");
+      } else if (action.kind === "deep_current") {
+        resolveDeepCurrent(enemy, action.dir, ctx);
+      } else if (action.kind === "sea_surge") {
+        resolveSeaSurge(enemy, ctx);
+      } else if (action.kind === "summon_sea") {
+        const kinds = ["long", "fenghuang"] as const;
+        for (const k of kinds) {
+          const pos = nearbyFreeForSummon(enemy.gridPos.x, enemy.gridPos.y, ctx);
+          if (pos) resolveSummon(enemy, pos.x, pos.y, ctx, this.scene, k);
+        }
+        enemy.specialCooldown = 5;
+      } else if (action.kind === "crushing_depth") {
+        ctx.applyPlayerCurseDefense(2, 4);
+        enemy.specialCooldown = 5;
+        ctx.log.push("Profundeza Esmagante! DEF -2 por 4 turnos!", "death");
+      } else if (action.kind === "tsunami") {
+        resolveTsunami(enemy, action.dir, ctx);
+      } else if (action.kind === "void_wave") {
+        resolveVoidWave(enemy, action.dir, ctx);
+      } else if (action.kind === "abyssal_pull") {
+        resolveAbyssalPull(enemy, ctx);
+      } else if (action.kind === "tidal_apocalypse") {
+        resolveTidalApocalypse(enemy, ctx);
       }
     }
 
@@ -414,27 +847,51 @@ export class EnemyAI {
           maxHp: enemy.stats.maxHp,
           phase: enemy.phase,
           specialCooldown: enemy.specialCooldown,
-          nearbyFree: (x, y) => this.nearbyFreeForSummon(x, y),
-          teleportTarget: () => this.lichTeleportTarget(),
+          phylacterySpawned: enemy.phylacterySpawned,
+          nearbyFree: (x, y) => nearbyFreeForSummon(x, y, this.ctx),
+          teleportTarget: () => lichTeleportTarget(this.ctx),
         });
+      case "goblin":
+        return decideGoblinBehavior({ ...baseCtx, specialCooldown: enemy.specialCooldown });
+      case "orc":
+        return decideOrc({ ...baseCtx, specialCooldown: enemy.specialCooldown });
+      case "troll":
+        return decideTroll({ ...baseCtx, specialCooldown: enemy.specialCooldown, hp: enemy.stats.hp, maxHp: enemy.stats.maxHp });
+      case "skeleton":
+        return decideSkeleton({ ...baseCtx, specialCooldown: enemy.specialCooldown });
+      case "archer":
+        return decideArcher({ ...baseCtx, specialCooldown: enemy.specialCooldown });
       case "dragon":        return decideDragon(bossCtx);
-      case "ghost_king":    return decideGhostKing(bossCtx);
-      case "ghost":         return decideGhost(baseCtx);
+      case "ghost_king":
+        return decideGhostKing({
+          ...bossCtx,
+          wraithCharged: enemy.wraithCharged,
+        });
+      case "ghost":
+        return decideGhostBehavior({ ...baseCtx, specialCooldown: enemy.specialCooldown });
       case "skeleton_reaper": return decideReaper(baseCtx);
       case "necromancer":
         return decideNecromancer({
           ...baseCtx,
           specialCooldown: enemy.specialCooldown,
-          nearbyCorpse: (x, y, range) => this.nearbyCorpse(x, y, range),
+          nearbyCorpse: (x, y, range) => nearbyCorpse(x, y, range, this.ctx),
         });
       case "goblin_king":
         return decideGoblinKing({
           ...baseCtx,
           phase: enemy.phase,
           specialCooldown: enemy.specialCooldown,
-          nearbyFree: (x, y) => this.nearbyFreeForSummon(x, y),
+          frenzyTurns: enemy.frenzyTurns,
+          nearbyFree: (x, y) => nearbyFreeForSummon(x, y, this.ctx),
         });
-      case "orc_king":   return decideOrcKing(bossCtx);
+      case "orc_king":
+        return decideOrcKing({
+          ...bossCtx,
+          hp: enemy.stats.hp,
+          maxHp: enemy.stats.maxHp,
+          adrenRushUsed: enemy.adrenRushUsed,
+          callToArmsUsed: enemy.callToArmsUsed,
+        });
       case "troll_king": return decideTrollKing(bossCtx);
       // China enemies
       case "long":          return decideLong(baseCtx);
@@ -442,7 +899,7 @@ export class EnemyAI {
       case "qilin":
         return decideQilin({
           ...baseCtx,
-          playerHasArtifact: this.ctx.player.progress.artifacts.length > 0,
+          playerHasArtifact: this.ctx.playerHasArtifact(),
         });
       case "pixiu":
         return decidePixiu({ ...baseCtx, specialCooldown: enemy.specialCooldown });
@@ -451,7 +908,7 @@ export class EnemyAI {
           ...baseCtx,
           specialCooldown: enemy.specialCooldown,
           cloneSpawned: enemy.cloneSpawned,
-          nearbyFree: (x, y) => this.nearbyFreeForSummon(x, y),
+          nearbyFree: (x, y) => nearbyFreeForSummon(x, y, this.ctx),
         });
       case "nian":
         return decideNian({
@@ -479,282 +936,54 @@ export class EnemyAI {
           phase: enemy.phase,
           hp: enemy.stats.hp,
           maxHp: enemy.stats.maxHp,
-          nearbyFree: (x, y) => this.nearbyFreeForSummon(x, y),
-          teleportTarget: () => this.lichTeleportTarget(),
+          nearbyFree: (x, y) => nearbyFreeForSummon(x, y, this.ctx),
+          teleportTarget: () => lichTeleportTarget(this.ctx),
         });
       default: return decideGoblin(baseCtx);
     }
   }
 
-  buildNianChargeTiles(enemy: Enemy, target: { x: number; y: number }): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const dx = Math.sign(target.x - enemy.gridPos.x);
-    const dy = Math.sign(target.y - enemy.gridPos.y);
-    if (dx === 0 && dy === 0) return [];
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (let step = 1; step <= 3; step++) {
-      const x = enemy.gridPos.x + dx * step;
-      const y = enemy.gridPos.y + dy * step;
-      if (!ctx.floor.isWalkable(x, y)) break;
-      tiles.push({ x, y });
-      if (x === target.x && y === target.y) break;
-    }
-    return tiles;
-  }
-
-  buildJiangshiJumpTiles(enemy: Enemy, target: { x: number; y: number }): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const dx = Math.sign(target.x - enemy.gridPos.x);
-    const dy = Math.sign(target.y - enemy.gridPos.y);
-    if (dx === 0 && dy === 0) return [];
-    const tiles: Array<{ x: number; y: number }> = [];
-    // 3-tile leap
-    for (let step = 1; step <= 3; step++) {
-      const x = enemy.gridPos.x + dx * step;
-      const y = enemy.gridPos.y + dy * step;
-      tiles.push({ x, y });
-      if (x === target.x && y === target.y) break;
-    }
-    return tiles.filter(t => ctx.floor.inBounds(t.x, t.y));
-  }
-
-  buildWaveTiles(enemy: Enemy, dir: { x: number; y: number }): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (let step = 1; step <= 8; step++) {
-      const x = enemy.gridPos.x + dir.x * step;
-      const y = enemy.gridPos.y + dir.y * step;
-      if (!ctx.floor.isWalkable(x, y)) break;
-      tiles.push({ x, y });
-    }
-    return tiles;
-  }
-
-  private resolveSpawnClones(source: Enemy): void {
-    const ctx = this.ctx;
-    let spawned = 0;
-    const DIRS8: Array<[number, number]> = [
-      [2,0],[-2,0],[0,2],[0,-2],[2,2],[-2,2],[2,-2],[-2,-2],
-    ];
-    for (const [dx, dy] of DIRS8) {
-      if (spawned >= 2) break;
-      const x = source.gridPos.x + dx;
-      const y = source.gridPos.y + dy;
-      if (!ctx.floor.isWalkable(x, y) || ctx.actorAt(x, y)) continue;
-      const clone = new Enemy(x, y, {
-        kind: "nine_tail_fox",
-        stats: { hp: 1, maxHp: 1, attack: source.stats.attack, defense: 0 },
-        sightRange: 0,
-        xpValue: 0,
-        moveSpeed: 12,
-      });
-      clone.isClone = true;
-      ctx.enemies.push(clone);
-      const texKey = ENEMY_TEX_MAP[source.kind];
-      const go = this.scene.add.image(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, texKey)
-        .setOrigin(0.5).setAlpha(0.6);
-      ctx.entityLayer.add(go);
-      ctx.enemyGOs.set(clone, go);
-      spawned++;
-    }
-    if (spawned > 0) ctx.log.push("A Raposa invoca clones falsos!", "death");
-  }
-
-  buildBreathConeTiles(
-    from: { x: number; y: number },
-    to: { x: number; y: number },
-  ): Array<{ x: number; y: number }> {
-    const mainLine = bresenhamLine(from.x, from.y, to.x, to.y);
-    const range = Math.max(mainLine.length, 1);
-    const dx = Math.sign(to.x - from.x);
-    const dy = Math.sign(to.y - from.y);
-    // rotate octile direction 45° CW and CCW
-    const rotate45CW  = (x: number, y: number): [number, number] => [x + y, y - x] as [number, number];
-    const rotate45CCW = (x: number, y: number): [number, number] => [x - y, y + x] as [number, number];
-    const norm = ([rx, ry]: [number, number]): [number, number] => [Math.sign(rx), Math.sign(ry)];
-    const [ldx, ldy] = norm(rotate45CCW(dx, dy));
-    const [rdx, rdy] = norm(rotate45CW(dx, dy));
-    const leftLine  = bresenhamLine(from.x, from.y, from.x + ldx * range, from.y + ldy * range);
-    const rightLine = bresenhamLine(from.x, from.y, from.x + rdx * range, from.y + rdy * range);
-    const seen = new Set(mainLine.map(p => `${p.x},${p.y}`));
-    const result: Array<{ x: number; y: number }> = [...mainLine];
-    for (const p of [...leftLine, ...rightLine]) {
-      const k = `${p.x},${p.y}`;
-      if (!seen.has(k)) { seen.add(k); result.push(p); }
-    }
-    return result;
-  }
-
-  buildDragonChargeTiles(enemy: Enemy, target: { x: number; y: number }): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const dx = Math.sign(target.x - enemy.gridPos.x);
-    const dy = Math.sign(target.y - enemy.gridPos.y);
-    if (dx === 0 && dy === 0) return [];
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (let step = 1; step <= 8; step++) {
-      const x = enemy.gridPos.x + dx * step;
-      const y = enemy.gridPos.y + dy * step;
-      if (!ctx.floor.isWalkable(x, y)) break;
-      tiles.push({ x, y });
-      if (x === target.x && y === target.y) break;
-    }
-    return tiles;
-  }
-
-  buildTailSweepTiles(
-    enemy: Enemy,
-    playerPos: { x: number; y: number },
-  ): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    // Perpendicular direction to player-dragon axis
-    const pdx = Math.sign(playerPos.x - enemy.gridPos.x);
-    const pdy = Math.sign(playerPos.y - enemy.gridPos.y);
-    // Perp = rotate 90°: (pdx, pdy) → (-pdy, pdx)
-    const tx = -pdy;
-    const ty = pdx;
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (const sign of [-1, 1]) {
-      for (let step = 1; step <= 3; step++) {
-        const x = enemy.gridPos.x + tx * sign * step;
-        const y = enemy.gridPos.y + ty * sign * step;
-        if (!ctx.floor.isWalkable(x, y)) break;
-        tiles.push({ x, y });
-      }
-    }
-    return tiles;
-  }
-
-  buildScytheTiles(
-    enemy: Enemy,
-    target: { x: number; y: number },
-  ): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const ex = enemy.gridPos.x;
-    const ey = enemy.gridPos.y;
-    const dx = Math.sign(target.x - ex);
-    const dy = Math.sign(target.y - ey);
-    const tiles: Array<{ x: number; y: number }> = [];
-    // Diagonal sweep up to 3 tiles
-    for (let step = 1; step <= 3; step++) {
-      const tx = ex + dx * step;
-      const ty = ey + dy * step;
-      if (!ctx.floor.isWalkable(tx, ty)) break;
-      tiles.push({ x: tx, y: ty });
-    }
-    // Hook: the two orthogonal tiles adjacent to enemy in the attack direction
-    const hook1 = { x: ex + dx, y: ey };
-    const hook2 = { x: ex, y: ey + dy };
-    if (ctx.floor.isWalkable(hook1.x, hook1.y)) tiles.push(hook1);
-    if (ctx.floor.isWalkable(hook2.x, hook2.y)) tiles.push(hook2);
-    return tiles;
-  }
-
-  buildRushTiles(enemy: Enemy, target: { x: number; y: number }): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const dx = Math.sign(target.x - enemy.gridPos.x);
-    const dy = Math.sign(target.y - enemy.gridPos.y);
-    if (dx === 0 && dy === 0) return [];
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (let step = 1; step <= 4; step++) {
-      const x = enemy.gridPos.x + dx * step;
-      const y = enemy.gridPos.y + dy * step;
-      if (!ctx.floor.isWalkable(x, y)) break;
-      tiles.push({ x, y });
-      if (x === target.x && y === target.y) break;
-    }
-    return tiles;
-  }
-
-  buildRadialTiles(enemy: Enemy): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const x = enemy.gridPos.x + dx;
-        const y = enemy.gridPos.y + dy;
-        if (ctx.floor.isWalkable(x, y)) tiles.push({ x, y });
-      }
-    }
-    return tiles;
-  }
-
-  buildHauntTiles(radius: number): Array<{ x: number; y: number }> {
-    const ctx = this.ctx;
-    const px = ctx.player.gridPos.x;
-    const py = ctx.player.gridPos.y;
-    const tiles: Array<{ x: number; y: number }> = [];
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.abs(dx) + Math.abs(dy) > radius) continue;
-        const x = px + dx;
-        const y = py + dy;
-        if (ctx.floor.isWalkable(x, y)) tiles.push({ x, y });
-      }
-    }
-    return tiles;
-  }
-
-  nearbyCorpse(
-    x: number,
-    y: number,
-    range: number,
-  ): { x: number; y: number; kind: EnemyKind } | null {
-    const ctx = this.ctx;
-    let best: { x: number; y: number; kind: EnemyKind; dist: number } | null = null;
-    for (const corpse of ctx.corpses) {
-      const d = Math.abs(corpse.x - x) + Math.abs(corpse.y - y);
-      if (d > range) continue;
-      if (!ctx.floor.isWalkable(corpse.x, corpse.y)) continue;
-      if (ctx.actorAt(corpse.x, corpse.y)) continue;
-      if (!best || d < best.dist) best = { ...corpse, dist: d };
-    }
-    return best ? { x: best.x, y: best.y, kind: best.kind } : null;
-  }
-
-  private resolveRevive(
-    caster: Enemy,
-    pos: { x: number; y: number },
-    enemyKind: EnemyKind,
-  ): void {
-    const ctx = this.ctx;
-    if (!ctx.floor.isWalkable(pos.x, pos.y) || ctx.actorAt(pos.x, pos.y)) return;
-    // Remove from corpse list
-    const idx = ctx.corpses.findIndex(c => c.x === pos.x && c.y === pos.y);
-    if (idx >= 0) ctx.corpses.splice(idx, 1);
-
-    const config = ENEMY_CONFIGS[enemyKind];
-    const revived = new Enemy(pos.x, pos.y, config);
-    revived.cooldown = ENEMY_COOLDOWN_S[enemyKind];
-    ctx.enemies.push(revived);
-    const texKey = ENEMY_TEX_MAP[enemyKind];
-    const go = this.scene.add.image(
-      pos.x * TILE_SIZE + TILE_SIZE / 2,
-      pos.y * TILE_SIZE + TILE_SIZE / 2,
-      texKey,
-    ).setOrigin(0.5).setAlpha(0);
-    ctx.entityLayer.add(go);
-    ctx.enemyGOs.set(revived, go);
-    this.scene.tweens.add({ targets: go, alpha: 1, duration: 400 });
-    ctx.log.push(`${ENEMY_LABEL[caster.kind]} revive um ${ENEMY_LABEL[enemyKind]}!`, "death");
-    ctx.spawnParticles(
-      pos.x * TILE_SIZE + TILE_SIZE / 2,
-      pos.y * TILE_SIZE + TILE_SIZE / 2,
-      0xcc44ee, 10, 400,
-    );
-  }
-
   private enemyCooldown(enemy: Enemy): number {
-    if (enemy.kind === "lich" && enemy.phase >= 2) return 0.55;
-    if (enemy.kind === "dragon") return DRAGON_AGGRO_COOLDOWN_S;
-    if (enemy.kind === "goblin_king" && enemy.phase >= 2) return 0.40;
-    if (enemy.kind === "troll_king" && enemy.phase >= 2) return 0.70;
-    if (enemy.kind === "ghost_king" && enemy.phase >= 2) return 0.45;
-    if (enemy.kind === "sun_wukong" && enemy.phase === 2) return 0.40;
-    if (enemy.kind === "sun_wukong" && enemy.phase === 3) return 0.35;
-    if (enemy.kind === "jiangshi" && enemy.phase >= 2) return 0.40;
-    if (enemy.kind === "kun" && enemy.phase >= 2) return 0.65;
-    return ENEMY_COOLDOWN_S[enemy.kind];
+    let cd: number;
+    if (enemy.kind === "lich") {
+      if (enemy.phase === 3) cd = LICH_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = LICH_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "dragon") {
+      if (enemy.phase === 3) cd = DRAGON_PHASE3_COOLDOWN_S;
+      else cd = DRAGON_AGGRO_COOLDOWN_S;
+    } else if (enemy.kind === "goblin_king") {
+      if (enemy.phase === 3) cd = GOBLIN_KING_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = GOBLIN_KING_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "orc_king") {
+      if (enemy.phase === 3) cd = ORC_KING_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = ORC_KING_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "troll_king") {
+      if (enemy.phase === 3) cd = TROLL_KING_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = TROLL_KING_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "ghost_king") {
+      if (enemy.phase === 3) cd = GHOST_KING_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = GHOST_KING_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "sun_wukong") {
+      if (enemy.phase === 3) cd = SUN_WUKONG_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = SUN_WUKONG_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "jiangshi") {
+      if (enemy.phase === 3) cd = JIANGSHI_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = JIANGSHI_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else if (enemy.kind === "kun") {
+      if (enemy.phase === 3) cd = KUN_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = KUN_PHASE2_COOLDOWN_S;
+      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+    } else {
+      cd = ENEMY_COOLDOWN_S[enemy.kind];
+    }
+    return enemy.eliteModifier === "veloz" ? cd * 0.7 : cd;
   }
 
   private enemyCanSeePlayer(enemy: Enemy): boolean {
@@ -786,207 +1015,6 @@ export class EnemyAI {
       if (!ctx.floor.isWalkable(tx, ty) || ctx.actorAt(tx, ty) || ctx.propBlocksAt(tx, ty)) continue;
       enemy.commitMove(dx, dy);
       return;
-    }
-  }
-
-  private repositionDragonAway(enemy: Enemy): void {
-    const ctx = this.ctx;
-    const room = ctx.bossRoomIdx() >= 0 ? ctx.floor.rooms[ctx.bossRoomIdx()] : undefined;
-    if (!room) return;
-    let best: { x: number; y: number; dist: number } | null = null;
-    for (let y = room.y; y < room.y + room.h; y++) {
-      for (let x = room.x; x < room.x + room.w; x++) {
-        if (!ctx.floor.isWalkable(x, y)) continue;
-        if (ctx.actorAt(x, y) && (enemy.gridPos.x !== x || enemy.gridPos.y !== y)) continue;
-        const dist = manhattan({ x, y }, ctx.player.gridPos);
-        if (best === null || dist > best.dist) best = { x, y, dist };
-      }
-    }
-    if (!best) return;
-    enemy.gridPos.x = best.x;
-    enemy.gridPos.y = best.y;
-    enemy.renderPos.x = best.x;
-    enemy.renderPos.y = best.y;
-    ctx.spawnParticles(best.x * TILE_SIZE + TILE_SIZE / 2, best.y * TILE_SIZE + TILE_SIZE / 2, COLOR.DRAGON_BREATH, 18, 500);
-  }
-
-  private resolveDragonArenaWaves(enemy: Enemy): void {
-    const ctx = this.ctx;
-    const room = ctx.bossRoomIdx() >= 0 ? ctx.floor.rooms[ctx.bossRoomIdx()] : undefined;
-    if (!room) return;
-    const patterns: Array<(x: number, y: number) => boolean> = [
-      (x) => (x - room.x) % 2 === 0,
-      (_x, y) => (y - room.y) % 2 === 0,
-      (x, y) => ((x - room.x) + (y - room.y)) % 2 === 0,
-    ];
-    for (let i = 0; i < patterns.length; i++) {
-      const targetTiles: Array<{ x: number; y: number }> = [];
-      const accepts = patterns[i]!;
-      for (let y = room.y; y < room.y + room.h; y++) {
-        for (let x = room.x; x < room.x + room.w; x++) {
-          if (!ctx.floor.isWalkable(x, y) || !accepts(x, y)) continue;
-          targetTiles.push({ x, y });
-        }
-      }
-      ctx.pendingAttacks.push({
-        attacker: enemy,
-        targetTiles,
-        elapsed: -i * DRAGON_ARENA_WAVE_GAP_S,
-        duration: DRAGON_ARENA_WAVE_TELEGRAPH_S,
-        isRanged: false,
-        kind: "dragon_fire",
-      });
-    }
-  }
-
-  lichTeleportTarget(): { x: number; y: number } | null {
-    const ctx = this.ctx;
-    if (ctx.bossRoomIdx() < 0) return null;
-    const room = ctx.floor.rooms[ctx.bossRoomIdx()]!;
-    for (let a = 0; a < 20; a++) {
-      const x = room.x + ctx.lootRng.int(0, room.w);
-      const y = room.y + ctx.lootRng.int(0, room.h);
-      if (ctx.floor.isWalkable(x, y) && !ctx.actorAt(x, y)) return { x, y };
-    }
-    return null;
-  }
-
-  private teleportLich(enemy: Enemy): void {
-    const ctx = this.ctx;
-    const pos = this.lichTeleportTarget();
-    if (!pos) return;
-    enemy.gridPos.x = pos.x;
-    enemy.gridPos.y = pos.y;
-    enemy.renderPos.x = pos.x;
-    enemy.renderPos.y = pos.y;
-    enemy.specialCooldown = Math.min(enemy.specialCooldown, 1);
-    ctx.log.push("O Lich se teleporta!", "death");
-    ctx.spawnParticles(
-      pos.x * TILE_SIZE + TILE_SIZE / 2,
-      pos.y * TILE_SIZE + TILE_SIZE / 2,
-      0x9c64f0, 12, 400,
-    );
-  }
-
-  nearbyFreeForSummon(x: number, y: number): { x: number; y: number } | null {
-    const ctx = this.ctx;
-    const DIRS8: Array<[number, number]> = [
-      [1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1],
-    ];
-    for (const [dx, dy] of DIRS8) {
-      const nx = x + dx, ny = y + dy;
-      if (ctx.floor.isWalkable(nx, ny) && !ctx.actorAt(nx, ny)) return { x: nx, y: ny };
-    }
-    return null;
-  }
-
-  private resolveSummon(summoner: Enemy, px: number, py: number, kind: EnemyKind = "skeleton"): void {
-    const ctx = this.ctx;
-    const actives = ctx.enemies.filter(e => e.kind === kind && !e.isDead).length;
-    if (actives >= 10) return;
-    const config = ENEMY_CONFIGS[kind];
-    const minion = new Enemy(px, py, config);
-    minion.cooldown = ENEMY_COOLDOWN_S[kind];
-    ctx.enemies.push(minion);
-    const texKey = ENEMY_TEX_MAP[kind];
-    const go = this.scene.add.image(px * TILE_SIZE + TILE_SIZE / 2, py * TILE_SIZE + TILE_SIZE / 2, texKey)
-      .setOrigin(0.5)
-      .setAlpha(0);
-    ctx.entityLayer.add(go);
-    ctx.enemyGOs.set(minion, go);
-    this.scene.tweens.add({ targets: go, alpha: 1, duration: 300 });
-    const summonerLabel = ENEMY_LABEL[summoner.kind] ?? summoner.kind;
-    const minionLabel = ENEMY_LABEL[kind] ?? kind;
-    ctx.log.push(`${summonerLabel} invoca ${minionLabel}!`, "death");
-    ctx.sounds.playSummon();
-  }
-
-  private resolveBoneBarrier(caster: Enemy): void {
-    const ctx = this.ctx;
-    const DIRS4 = [[1,0],[-1,0],[0,1],[0,-1]] as const;
-    let spawned = 0;
-    for (const [dx, dy] of DIRS4) {
-      const x = ctx.player.gridPos.x + dx;
-      const y = ctx.player.gridPos.y + dy;
-      if (!ctx.floor.isWalkable(x, y) || ctx.actorAt(x, y) || ctx.propBlocksAt(x, y)) continue;
-      ctx.spawnBoneWall(x, y);
-      spawned++;
-      if (spawned >= 3) break;
-    }
-    if (spawned > 0) ctx.log.push("O Lich ergue uma barreira de ossos!", "death");
-    void caster;
-  }
-
-  private resolveSpread(caster: Enemy): void {
-    const ctx = this.ctx;
-    const targetTiles: Array<{ x: number; y: number }> = [];
-    const dirs = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
-    for (const [dx, dy] of dirs) {
-      for (let step = 1; step <= LICH_SPREAD_RANGE; step++) {
-        const x = caster.gridPos.x + dx * step;
-        const y = caster.gridPos.y + dy * step;
-        if (!ctx.floor.isWalkable(x, y)) break;
-        targetTiles.push({ x, y });
-      }
-    }
-    if (targetTiles.length === 0) return;
-    ctx.pendingAttacks.push({
-      attacker: caster,
-      targetTiles,
-      elapsed: 0,
-      duration: LICH_SPREAD_TELEGRAPH_S,
-      isRanged: true,
-      kind: "spread",
-    });
-  }
-
-  private resolveCurse(caster: Enemy, radius: number): void {
-    const ctx = this.ctx;
-    const targetTiles: Array<{ x: number; y: number }> = [];
-    const cx = caster.gridPos.x;
-    const cy = caster.gridPos.y;
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.abs(dx) + Math.abs(dy) > radius) continue;
-        const x = cx + dx;
-        const y = cy + dy;
-        if (!ctx.floor.isWalkable(x, y)) continue;
-        targetTiles.push({ x, y });
-      }
-    }
-    if (targetTiles.length === 0) return;
-    ctx.pendingAttacks.push({
-      attacker: caster,
-      targetTiles,
-      elapsed: 0,
-      duration: ATTACK_TELEGRAPH_S * 1.5,
-      isRanged: false,
-      kind: "curse",
-    });
-  }
-
-  private resolveAoe(caster: Enemy, radius: number): void {
-    const ctx = this.ctx;
-    if (caster.kind === "orc_king") {
-      ctx.log.push("O Rei Orc golpeia o chão com força!", "death");
-    } else {
-      ctx.log.push("O Lich lança um pulso de gelo!", "death");
-    }
-    ctx.sounds.playIcePulse();
-    const cx = caster.gridPos.x;
-    const cy = caster.gridPos.y;
-    const g = this.scene.add.graphics().setDepth(20);
-    g.fillStyle(COLOR.LICH_PULSE, 0.35);
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dy = -radius; dy <= radius; dy++) {
-        if (Math.abs(dx) + Math.abs(dy) <= radius) {
-          g.fillRect((cx + dx) * TILE_SIZE, (cy + dy) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-        }
-      }
-    }
-    this.scene.tweens.add({ targets: g, alpha: 0, duration: 500, onComplete: () => g.destroy() });
-    if (manhattan(ctx.player.gridPos, { x: cx, y: cy }) <= radius) {
-      ctx.performAttack(caster, ctx.player);
     }
   }
 }

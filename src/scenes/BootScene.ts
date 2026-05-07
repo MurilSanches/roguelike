@@ -2,7 +2,7 @@ import * as Phaser from "phaser";
 import { FONT_FAMILY } from "../config/ui";
 import { TILE_SIZE } from "../config/phaserConfig";
 import { TEX } from "../config/texKeys";
-import { SPRITE_REGISTRY, ICONSET_URL } from "../config/spriteRegistry";
+import { SPRITE_REGISTRY, ICONSET_URL, CLASS_SPRITE_URLS } from "../config/spriteRegistry";
 import { FLOOR_THEMES } from "../config/floorTheme";
 
 // Re-export TEX so existing callers don't break during gradual migration
@@ -125,7 +125,27 @@ export class BootScene extends Phaser.Scene {
     for (const [texKey, def] of Object.entries(SPRITE_REGISTRY)) {
       if (def.type === "strip") {
         this.load.spritesheet(`_strip_${texKey}`, def.url, {
-          frameWidth: 16,
+          frameWidth:  def.frameW ?? 16,
+          frameHeight: def.frameH ?? 16,
+        });
+      } else if (def.type === "single") {
+        this.load.image(`_single_${texKey}`, def.url);
+      }
+    }
+
+    // Load class character sprites (used in ClassSelectScene and GameScene)
+    for (const [id, def] of Object.entries(CLASS_SPRITE_URLS)) {
+      this.load.spritesheet(`_class_${id}`, def.url, {
+        frameWidth:  def.frameW,
+        frameHeight: def.frameH,
+      });
+    }
+
+    // Load themed tilesets (16×16 tiles, scaled to TILE_SIZE at bake time)
+    for (const theme of Object.values(FLOOR_THEMES)) {
+      if (theme.tilesheet) {
+        this.load.spritesheet(`_ts_${theme.id}`, theme.tilesheet.url, {
+          frameWidth:  16,
           frameHeight: 16,
         });
       }
@@ -147,13 +167,30 @@ export class BootScene extends Phaser.Scene {
         case "circle":
           makeCircleTile(this, texKey, def.fill, def.border, def.label);
           break;
+        case "single": {
+          const rt = this.add.renderTexture(0, 0, TILE_SIZE, TILE_SIZE);
+          const img = this.add.image(0, 0, `_single_${texKey}`)
+            .setOrigin(0, 0)
+            .setDisplaySize(TILE_SIZE, TILE_SIZE);
+          rt.draw(img, 0, 0);
+          img.destroy();
+          rt.saveTexture(texKey);
+          rt.destroy();
+          break;
+        }
       }
     }
 
-    // Themed tile textures — one wall+floor pair per theme
+    // Themed tile textures — sprite tile if tilesheet exists, else programmatic
     for (const theme of Object.values(FLOOR_THEMES)) {
-      makeTile(this, `tile_wall_${theme.id}`,  theme.wallFill,  theme.wallBorder);
-      makeTile(this, `tile_floor_${theme.id}`, theme.floorFill, theme.floorBorder);
+      if (theme.tilesheet) {
+        const loaderKey = `_ts_${theme.id}`;
+        makeSpriteTex(this, `tile_wall_${theme.id}`,  loaderKey, theme.tilesheet.wallFrame);
+        makeSpriteTex(this, `tile_floor_${theme.id}`, loaderKey, theme.tilesheet.floorFrame);
+      } else {
+        makeTile(this, `tile_wall_${theme.id}`,  theme.wallFill,  theme.wallBorder);
+        makeTile(this, `tile_floor_${theme.id}`, theme.floorFill, theme.floorBorder);
+      }
     }
 
     // Particle dot — procedural, not in registry (uses generateTexture, not RT)

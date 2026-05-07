@@ -156,8 +156,8 @@ describe("generateDungeon", () => {
       mulberry32(5),
     );
     const bossRoom = floor.rooms[floor.rooms.length - 1]!;
-    expect(bossRoom.w).toBe(14);
-    expect(bossRoom.h).toBe(12);
+    expect(bossRoom.w).toBe(20);
+    expect(bossRoom.h).toBe(16);
     expect(roomCenter(bossRoom)).toEqual(floor.exit);
     expect(floor.getTile(floor.exit.x, floor.exit.y)).toBe(Tile.EXIT);
   });

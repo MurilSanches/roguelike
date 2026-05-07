@@ -3,8 +3,11 @@ import type { Vec2 } from "../../utils/math";
 import {
   decideGoblin, decideLich, decideDragon, decideGhost, decideReaper, decideNecromancer,
   decideGoblinKing, decideOrcKing, decideTrollKing, decideGhostKing,
+  decideGoblinBehavior, decideOrc, decideTroll, decideSkeleton, decideArcher, decideGhostBehavior,
   type AIContext, type LichAIContext, type DragonAIContext, type NecromancerAIContext,
   type GoblinKingAIContext, type OrcKingAIContext, type TrollKingAIContext, type GhostKingAIContext,
+  type GoblinAIContext, type OrcAIContext, type TrollAIContext,
+  type SkeletonAIContext, type ArcherAIContext, type GhostBehaviorAIContext,
 } from "../../systems/AISystem";
 
 const openWorld: AIContext["isWalkable"] = () => true;
@@ -200,6 +203,7 @@ const lichCtx = (over: Partial<LichAIContext>): LichAIContext => ({
   maxHp: 30,
   phase: 1,
   specialCooldown: 0,
+  phylacterySpawned: false,
   nearbyFree: () => ({ x: 6, y: 5 }),
   teleportTarget: () => null,
   ...over,
@@ -209,7 +213,7 @@ describe("decideLich", () => {
   it("fase 1 invoca quando especial esta pronto", () => {
     const a = decideLich(lichCtx({
       phase: 1,
-      player: { x: 5, y: 11 },
+      player: { x: 5, y: 12 },
       specialCooldown: 0,
       nearbyFree: () => ({ x: 6, y: 5 }),
     }));
@@ -230,29 +234,30 @@ describe("decideLich", () => {
     expect(after).toBeGreaterThan(before);
   });
 
-  it("fase 2 com cooldown 0 e tile livre retorna summon", () => {
+  it("fase 2 com cooldown 0 e tile livre e player distante retorna death_coil", () => {
+    const pos = { x: 6, y: 5 };
     const a = decideLich(lichCtx({
       phase: 2,
-      player: { x: 5, y: 11 },
+      player: { x: 5, y: 12 },
       specialCooldown: 0,
-      nearbyFree: () => ({ x: 6, y: 5 }),
+      nearbyFree: () => pos,
     }));
-    expect(a).toEqual({ kind: "summon", pos: { x: 6, y: 5 } });
+    expect(a).toEqual({ kind: "death_coil", t1: { x: 5, y: 12 }, t2: pos });
   });
 
-  it("fase 2 usa curse quando player esta perto", () => {
+  it("fase 2 usa soul_rip quando player esta perto", () => {
     const a = decideLich(lichCtx({ phase: 2, specialCooldown: 0, player: { x: 7, y: 7 } }));
-    expect(a).toEqual({ kind: "curse", radius: 5 });
+    expect(a).toEqual({ kind: "soul_rip", target: { x: 7, y: 7 } });
   });
 
-  it("fase 2 com cooldown 0 sem tile livre retorna aoe", () => {
+  it("fase 2 com cooldown 0 sem tile livre e player distante retorna curse", () => {
     const a = decideLich(lichCtx({
       phase: 2,
-      player: { x: 5, y: 11 },
+      player: { x: 5, y: 12 },
       specialCooldown: 0,
       nearbyFree: () => null,
     }));
-    expect(a).toEqual({ kind: "aoe", radius: 3 });
+    expect(a).toEqual({ kind: "curse", radius: 5 });
   });
 
   it("fase 2 com cooldown > 0 nao usa especial", () => {
@@ -266,16 +271,16 @@ describe("decideLich", () => {
     expect(a.kind).toBe("move");
   });
 
-  it("pos do summon vem de nearbyFree", () => {
+  it("t2 do death_coil vem de nearbyFree", () => {
     const pos = { x: 3, y: 7 };
     const a = decideLich(lichCtx({
       phase: 2,
-      player: { x: 5, y: 11 },
+      player: { x: 5, y: 12 },
       specialCooldown: 0,
       nearbyFree: () => pos,
     }));
-    if (a.kind !== "summon") throw new Error("expected summon");
-    expect(a.pos).toEqual(pos);
+    if (a.kind !== "death_coil") throw new Error("expected death_coil");
+    expect(a.t2).toEqual(pos);
   });
 });
 
@@ -301,9 +306,9 @@ describe("decideDragon", () => {
     expect(a.kind).not.toBe("breath");
   });
 
-  it("usa melee quando adjacente mesmo com cooldown 0", () => {
+  it("usa claw_rake quando adjacente e cooldown 0", () => {
     const a = decideDragon(dragonCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
-    expect(a).toEqual({ kind: "attack", target: { x: 5, y: 9 } });
+    expect(a).toEqual({ kind: "claw_rake", dir: { x: 0, y: 1 } });
   });
 
   it("nao usa fogo quando parede bloqueia LOS", () => {
@@ -338,9 +343,9 @@ describe("decideDragon", () => {
     expect(a).toEqual({ kind: "tail_sweep", target: { x: 5, y: 9 } });
   });
 
-  it("fase 1 usa melee quando player adjacente mesmo com cooldown 0 (sem tail_sweep)", () => {
+  it("fase 1 usa claw_rake quando player adjacente e cooldown 0 (sem tail_sweep)", () => {
     const a = decideDragon(dragonCtx({ phase: 1, self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
-    expect(a).toEqual({ kind: "attack", target: { x: 5, y: 9 } });
+    expect(a).toEqual({ kind: "claw_rake", dir: { x: 0, y: 1 } });
   });
 });
 
@@ -348,7 +353,7 @@ describe("decideLich - bone_barrier e hex", () => {
   it("fase 1 usa bone_barrier quando nearbyFree e null e player longe", () => {
     const a = decideLich(lichCtx({
       phase: 1,
-      player: { x: 5, y: 11 },
+      player: { x: 5, y: 12 },
       specialCooldown: 0,
       nearbyFree: () => null,
     }));
@@ -359,14 +364,14 @@ describe("decideLich - bone_barrier e hex", () => {
     const pos = { x: 6, y: 5 };
     const a = decideLich(lichCtx({
       phase: 1,
-      player: { x: 5, y: 11 },
+      player: { x: 5, y: 12 },
       specialCooldown: 0,
       nearbyFree: () => pos,
     }));
     expect(a).toEqual({ kind: "summon", pos });
   });
 
-  it("fase 2 usa hex quando player esta muito perto (dist <= 3)", () => {
+  it("fase 2 usa soul_rip quando player esta muito perto (dist <= 3)", () => {
     const a = decideLich(lichCtx({
       phase: 2,
       self: { x: 5, y: 5 },
@@ -374,17 +379,17 @@ describe("decideLich - bone_barrier e hex", () => {
       specialCooldown: 0,
       nearbyFree: () => null,
     }));
-    expect(a).toEqual({ kind: "hex" });
+    expect(a).toEqual({ kind: "soul_rip", target: { x: 5, y: 7 } });
   });
 
-  it("fase 2 usa curse quando player esta a dist 4-5 (nao hex)", () => {
+  it("fase 2 usa soul_rip quando player esta a dist 4-5", () => {
     const a = decideLich(lichCtx({
       phase: 2,
       self: { x: 5, y: 5 },
       player: { x: 7, y: 7 },
       specialCooldown: 0,
     }));
-    expect(a).toEqual({ kind: "curse", radius: 5 });
+    expect(a).toEqual({ kind: "soul_rip", target: { x: 7, y: 7 } });
   });
 });
 
@@ -488,10 +493,14 @@ describe("decideNecromancer", () => {
     expect(a.kind).not.toBe("revive");
   });
 
-  it("move em direcao ao player quando sem corpse", () => {
+  it("curse_hex quando sem corpse e player dentro do alcance", () => {
     const a = decideNecromancer(necCtx({ nearbyCorpse: () => null }));
+    expect(a.kind).toBe("curse_hex");
+  });
+
+  it("move quando sem corpse e player fora do alcance de hex", () => {
+    const a = decideNecromancer(necCtx({ nearbyCorpse: () => null, player: { x: 5, y: 15 } }));
     expect(a.kind).toBe("move");
-    if (a.kind === "move") expect(a.dy).toBe(1);
   });
 });
 
@@ -503,13 +512,14 @@ const gkCtx = (over: Partial<GoblinKingAIContext>): GoblinKingAIContext => ({
   isBlockedByActor: () => false,
   phase: 1,
   specialCooldown: 0,
+  frenzyTurns: 0,
   nearbyFree: () => ({ x: 6, y: 5 }),
   ...over,
 });
 
 describe("decideGoblinKing", () => {
   it("fase 1 convoca goblin quando cooldown 0", () => {
-    const a = decideGoblinKing(gkCtx({}));
+    const a = decideGoblinKing(gkCtx({ player: { x: 5, y: 12 } }));
     expect(a).toEqual({ kind: "summon", pos: { x: 6, y: 5 }, enemyKind: "goblin" });
   });
 
@@ -518,14 +528,14 @@ describe("decideGoblinKing", () => {
     expect(a.kind).not.toBe("summon");
   });
 
-  it("fase 2 usa rush quando cooldown 0 e player a distancia 2-5", () => {
+  it("fase 2 usa double_strike quando cooldown 0 e player a distancia 2-5", () => {
     const a = decideGoblinKing(gkCtx({ phase: 2, self: { x: 5, y: 5 }, player: { x: 5, y: 9 } }));
-    expect(a).toEqual({ kind: "rush", target: { x: 5, y: 9 } });
+    expect(a).toEqual({ kind: "double_strike", target: { x: 5, y: 9 } });
   });
 
-  it("fase 2 convoca quando player esta muito perto (dist <= 1)", () => {
+  it("fase 2 usa mine_field quando player adjacente e cooldown 0", () => {
     const a = decideGoblinKing(gkCtx({ phase: 2, self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
-    expect(a.kind).toBe("summon");
+    expect(a.kind).toBe("mine_field");
   });
 
   it("fase 1 nao usa rush", () => {
@@ -547,13 +557,17 @@ const okCtx = (over: Partial<OrcKingAIContext>): OrcKingAIContext => ({
   isBlockedByActor: () => false,
   phase: 1,
   specialCooldown: 0,
+  hp: 120,
+  maxHp: 120,
+  adrenRushUsed: false,
+  callToArmsUsed: false,
   ...over,
 });
 
 describe("decideOrcKing", () => {
-  it("usa aoe quando cooldown 0 e player perto (dist <= 4)", () => {
+  it("usa hurl_boulder quando cooldown 0 e player perto mas nao adjacente", () => {
     const a = decideOrcKing(okCtx({}));
-    expect(a).toEqual({ kind: "aoe", radius: 2 });
+    expect(a).toEqual({ kind: "hurl_boulder", target: { x: 5, y: 9 } });
   });
 
   it("nao usa aoe quando cooldown > 0", () => {
@@ -594,14 +608,14 @@ const tkCtx = (over: Partial<TrollKingAIContext>): TrollKingAIContext => ({
 });
 
 describe("decideTrollKing", () => {
-  it("melee quando adjacente na fase 1", () => {
+  it("radial quando adjacente na fase 1 e cooldown 0", () => {
     const a = decideTrollKing(tkCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
-    expect(a).toEqual({ kind: "attack", target: { x: 5, y: 9 } });
+    expect(a).toEqual({ kind: "radial" });
   });
 
-  it("fase 2 usa radial quando adjacente e cooldown 0", () => {
+  it("fase 2 usa earthquake quando adjacente e cooldown 0", () => {
     const a = decideTrollKing(tkCtx({ phase: 2, self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
-    expect(a).toEqual({ kind: "radial" });
+    expect(a).toEqual({ kind: "earthquake" });
   });
 
   it("fase 2 melee quando adjacente e cooldown > 0", () => {
@@ -609,9 +623,9 @@ describe("decideTrollKing", () => {
     expect(a).toEqual({ kind: "attack", target: { x: 5, y: 9 } });
   });
 
-  it("move em direcao ao player quando nao adjacente", () => {
+  it("tree_smash quando nao adjacente (dist <= 4) e cooldown 0", () => {
     const a = decideTrollKing(tkCtx({}));
-    expect(a.kind).toBe("move");
+    expect(a).toEqual({ kind: "tree_smash", dir: { x: 0, y: 1 } });
   });
 });
 
@@ -623,6 +637,7 @@ const ghostKingCtx = (over: Partial<GhostKingAIContext>): GhostKingAIContext => 
   isBlockedByActor: () => false,
   phase: 1,
   specialCooldown: 0,
+  wraithCharged: false,
   ...over,
 });
 
@@ -654,5 +669,222 @@ describe("decideGhostKing", () => {
       expect(a.dx).toBe(1);
       expect(a.dy).toBe(1);
     }
+  });
+});
+
+// ── fase 2: behavioral uniqueness ────────────────────────────────────────────
+
+const goblinBCtx = (over: Partial<GoblinAIContext>): GoblinAIContext => ({
+  self: { x: 5, y: 5 },
+  player: { x: 5, y: 9 },
+  sightRange: 8,
+  isWalkable: () => true,
+  isBlockedByActor: () => false,
+  specialCooldown: 0,
+  ...over,
+});
+
+describe("decideGoblinBehavior", () => {
+  it("dash_attack quando dist 2-3 e cooldown 0 e LOS livre", () => {
+    const a = decideGoblinBehavior(goblinBCtx({ self: { x: 5, y: 7 }, player: { x: 5, y: 9 } }));
+    expect(a).toEqual({ kind: "dash_attack", target: { x: 5, y: 9 } });
+  });
+
+  it("nao dash quando cooldown > 0", () => {
+    const a = decideGoblinBehavior(goblinBCtx({ self: { x: 5, y: 7 }, player: { x: 5, y: 9 }, specialCooldown: 3 }));
+    expect(a.kind).not.toBe("dash_attack");
+  });
+
+  it("nao dash quando dist > 3", () => {
+    const a = decideGoblinBehavior(goblinBCtx({ self: { x: 5, y: 5 }, player: { x: 5, y: 9 } }));
+    expect(a.kind).not.toBe("dash_attack");
+  });
+
+  it("nao dash quando dist 1 (adjacente — ataque normal)", () => {
+    const a = decideGoblinBehavior(goblinBCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
+    expect(a.kind).toBe("attack");
+  });
+
+  it("move quando nao pode usar dash e player distante", () => {
+    const a = decideGoblinBehavior(goblinBCtx({ specialCooldown: 1 }));
+    expect(a.kind).toBe("move");
+  });
+});
+
+const orcCtx = (over: Partial<OrcAIContext>): OrcAIContext => ({
+  self: { x: 5, y: 5 },
+  player: { x: 5, y: 9 },
+  sightRange: 6,
+  isWalkable: () => true,
+  isBlockedByActor: () => false,
+  specialCooldown: 0,
+  ...over,
+});
+
+describe("decideOrc", () => {
+  it("knockback_slam quando adjacente e cooldown 0", () => {
+    const a = decideOrc(orcCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
+    expect(a).toEqual({ kind: "knockback_slam", target: { x: 5, y: 9 } });
+  });
+
+  it("ataque normal quando adjacente e cooldown > 0", () => {
+    const a = decideOrc(orcCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 }, specialCooldown: 2 }));
+    expect(a).toEqual({ kind: "attack", target: { x: 5, y: 9 } });
+  });
+
+  it("move em direcao ao player quando nao adjacente", () => {
+    const a = decideOrc(orcCtx({}));
+    expect(a.kind).toBe("move");
+  });
+});
+
+const trollCtx = (over: Partial<TrollAIContext>): TrollAIContext => ({
+  self: { x: 5, y: 5 },
+  player: { x: 5, y: 9 },
+  sightRange: 5,
+  isWalkable: () => true,
+  isBlockedByActor: () => false,
+  specialCooldown: 0,
+  hp: 30,
+  maxHp: 30,
+  ...over,
+});
+
+describe("decideTroll", () => {
+  it("ground_stomp quando HP < 50% e cooldown 0", () => {
+    const a = decideTroll(trollCtx({ hp: 14, maxHp: 30 }));
+    expect(a).toEqual({ kind: "ground_stomp" });
+  });
+
+  it("nao stomp quando HP >= 50%", () => {
+    const a = decideTroll(trollCtx({ hp: 15, maxHp: 30 }));
+    expect(a.kind).not.toBe("ground_stomp");
+  });
+
+  it("nao stomp quando cooldown > 0 mesmo com HP baixo", () => {
+    const a = decideTroll(trollCtx({ hp: 10, maxHp: 30, specialCooldown: 2 }));
+    expect(a.kind).not.toBe("ground_stomp");
+  });
+
+  it("move em direcao ao player normalmente quando HP alto", () => {
+    const a = decideTroll(trollCtx({}));
+    expect(a.kind).toBe("move");
+  });
+});
+
+const skelCtx = (over: Partial<SkeletonAIContext>): SkeletonAIContext => ({
+  self: { x: 5, y: 5 },
+  player: { x: 5, y: 9 },
+  sightRange: 10,
+  isWalkable: () => true,
+  isBlockedByActor: () => false,
+  specialCooldown: 0,
+  ...over,
+});
+
+describe("decideSkeleton", () => {
+  it("bone_spear quando dist 3-5 e cooldown 0 e LOS livre", () => {
+    const a = decideSkeleton(skelCtx({ self: { x: 5, y: 6 }, player: { x: 5, y: 9 } }));
+    expect(a.kind).toBe("bone_spear");
+    if (a.kind === "bone_spear") {
+      expect(a.dir).toEqual({ x: 0, y: 1 });
+    }
+  });
+
+  it("nao bone_spear quando cooldown > 0", () => {
+    const a = decideSkeleton(skelCtx({ self: { x: 5, y: 6 }, player: { x: 5, y: 9 }, specialCooldown: 3 }));
+    expect(a.kind).not.toBe("bone_spear");
+  });
+
+  it("recua quando player adjacente (move para tile mais distante)", () => {
+    const a = decideSkeleton(skelCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
+    expect(a.kind).toBe("move");
+    if (a.kind === "move") {
+      const newDist = Math.abs(5 + a.dx - 5) + Math.abs(8 + a.dy - 9);
+      expect(newDist).toBeGreaterThan(1);
+    }
+  });
+
+  it("ataca quando adjacente e sem saida para recuar", () => {
+    const walls = new Set(["5,7", "4,8", "6,8"]);
+    const a = decideSkeleton(skelCtx({
+      self: { x: 5, y: 8 },
+      player: { x: 5, y: 9 },
+      isWalkable: (x, y) => !walls.has(`${x},${y}`),
+    }));
+    expect(a.kind).toBe("attack");
+  });
+});
+
+const archCtx = (over: Partial<ArcherAIContext>): ArcherAIContext => ({
+  self: { x: 5, y: 5 },
+  player: { x: 5, y: 9 },
+  sightRange: 10,
+  isWalkable: () => true,
+  isBlockedByActor: () => false,
+  specialCooldown: 0,
+  ...over,
+});
+
+describe("decideArcher", () => {
+  it("suppression quando dist 3-5 e cooldown 0 e LOS livre", () => {
+    const a = decideArcher(archCtx({ self: { x: 5, y: 6 }, player: { x: 5, y: 9 } }));
+    expect(a).toEqual({ kind: "suppression", target: { x: 5, y: 9 } });
+  });
+
+  it("nao suppression quando cooldown > 0", () => {
+    const a = decideArcher(archCtx({ self: { x: 5, y: 6 }, player: { x: 5, y: 9 }, specialCooldown: 3 }));
+    expect(a.kind).not.toBe("suppression");
+  });
+
+  it("recua quando dist <= 2 (move para tile mais distante)", () => {
+    const a = decideArcher(archCtx({ self: { x: 5, y: 8 }, player: { x: 5, y: 9 } }));
+    expect(a.kind).toBe("move");
+    if (a.kind === "move") {
+      const newDist = Math.abs(5 + a.dx - 5) + Math.abs(8 + a.dy - 9);
+      expect(newDist).toBeGreaterThan(1);
+    }
+  });
+
+  it("nao suppression quando dist > 5", () => {
+    const a = decideArcher(archCtx({ self: { x: 5, y: 0 }, player: { x: 5, y: 9 } }));
+    expect(a.kind).not.toBe("suppression");
+  });
+});
+
+const ghostBCtx = (over: Partial<GhostBehaviorAIContext>): GhostBehaviorAIContext => ({
+  self: { x: 5, y: 5 },
+  player: { x: 5, y: 7 },
+  sightRange: 9,
+  isWalkable: () => true,
+  isBlockedByActor: () => false,
+  specialCooldown: 0,
+  ...over,
+});
+
+describe("decideGhostBehavior", () => {
+  it("wail quando dist <= 3 e cooldown 0", () => {
+    const a = decideGhostBehavior(ghostBCtx({}));
+    expect(a).toEqual({ kind: "wail", radius: 2 });
+  });
+
+  it("nao wail quando cooldown > 0", () => {
+    const a = decideGhostBehavior(ghostBCtx({ specialCooldown: 4 }));
+    expect(a.kind).not.toBe("wail");
+  });
+
+  it("nao wail quando player longe (dist > 3)", () => {
+    const a = decideGhostBehavior(ghostBCtx({ player: { x: 5, y: 12 } }));
+    expect(a.kind).not.toBe("wail");
+  });
+
+  it("move em diagonal quando sem wail (atravessa paredes)", () => {
+    const walls = new Set(["5,6", "5,7"]);
+    const a = decideGhostBehavior(ghostBCtx({
+      specialCooldown: 1,
+      player: { x: 8, y: 8 },
+      isWalkable: (x, y) => !walls.has(`${x},${y}`),
+    }));
+    expect(a.kind).toBe("move");
   });
 });

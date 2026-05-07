@@ -7,10 +7,21 @@ export type ItemKind =
   | "arrow_fire" | "arrow_poison"
   | "leather_armor" | "chain_mail"
   | "iron_helmet" | "swift_boots"
-  | "artifact_atk" | "artifact_def" | "artifact_hp";
+  | "artifact_atk" | "artifact_def" | "artifact_hp"
+  | "relic_blood_amulet" | "relic_wind_ring" | "relic_thorn_shield" | "relic_predator_eye"
+  | "relic_lead_sole" | "relic_assassin_cloak" | "relic_stone_heart" | "relic_resurrection_amulet"
+  | "quest_crown" | "quest_soul_blade" | "quest_tome" | "quest_ward_rune" | "quest_compass";
 
 export const ARTIFACT_KINDS = ["artifact_atk", "artifact_def", "artifact_hp"] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+export const RELIC_KINDS = [
+  "relic_blood_amulet", "relic_wind_ring", "relic_thorn_shield", "relic_predator_eye",
+  "relic_lead_sole", "relic_assassin_cloak", "relic_stone_heart", "relic_resurrection_amulet",
+] as const;
+export type RelicKind = (typeof RELIC_KINDS)[number];
+export const isRelicKind = (kind: ItemKind): kind is RelicKind =>
+  (RELIC_KINDS as readonly string[]).includes(kind);
 
 export const WEAPON_KINDS = ["bow", "dagger", "sword"] as const;
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
@@ -46,6 +57,12 @@ export interface Item {
 
 export const ITEM_HEAL_AMOUNT: Record<"potion_hp", number> = {
   potion_hp: 8,
+};
+
+export const potionHealAmount = (depth: number): number => {
+  if (depth >= 15) return Math.round(ITEM_HEAL_AMOUNT.potion_hp * 2.8);
+  if (depth >= 8)  return Math.round(ITEM_HEAL_AMOUNT.potion_hp * 1.8);
+  return ITEM_HEAL_AMOUNT.potion_hp;
 };
 
 const WEAPON_ATK_BASE: Record<MeleeKind, number> = {
@@ -117,6 +134,19 @@ const ITEM_DISPLAY_NAMES: Record<ItemKind, string> = {
   artifact_atk:  "Artefato da Forca",
   artifact_def:  "Artefato do Aprimoramento",
   artifact_hp:   "Artefato da Aljava",
+  relic_blood_amulet:        "Amuleto de Sangue",
+  relic_wind_ring:           "Anel do Vento",
+  relic_thorn_shield:        "Escudo de Espinhos",
+  relic_predator_eye:        "Olho do Predador",
+  relic_lead_sole:           "Sola de Chumbo",
+  relic_assassin_cloak:      "Manto do Assassino",
+  relic_stone_heart:         "Coracao de Pedra",
+  relic_resurrection_amulet: "Amuleto da Ressurreicao",
+  quest_crown:      "Coroa Antiga",
+  quest_soul_blade: "Lamina da Alma",
+  quest_tome:       "Tomo Proibido",
+  quest_ward_rune:  "Runa de Protecao",
+  quest_compass:    "Bussola Arcana",
 };
 
 const EQUIP_KINDS = new Set<ItemKind>([...MELEE_KINDS, ...ARMOR_KINDS, ...HELMET_KINDS, ...BOOTS_KINDS, "bow"]);

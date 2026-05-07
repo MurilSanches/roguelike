@@ -7,7 +7,18 @@ export interface PendingAttack {
   elapsed: number;
   duration: number;
   isRanged: boolean;
-  kind?: "breath" | "spread" | "curse" | "charge" | "dragon_fire" | "tail_sweep" | "scythe" | "rush" | "radial" | "haunt";
+  kind?: "breath" | "spread" | "curse" | "charge" | "dragon_fire" | "tail_sweep" | "scythe" | "rush" | "radial" | "haunt" | "eight_dir" | "wave"
+      | "dash_attack" | "knockback_slam" | "ground_stomp" | "bone_spear" | "wail" | "suppression"
+      // fase 2B
+      | "rock_throw" | "soul_drain" | "wail_aoe" | "banshee_shriek"
+      | "staff_spin" | "staff_extend" | "clone_72" | "golden_staff_slam"
+      | "hurl_boulder" | "cleave_arc" | "ground_shatter" | "rampage"
+      | "frost_nova" | "soul_rip" | "death_coil" | "triple_cast_aoe"
+      | "qi_drain" | "hop_combo" | "blood_missile" | "blood_nova"
+      | "tree_smash" | "boulder_roll" | "earth_spike_floor" | "giant_stomp"
+      | "wing_gust" | "claw_rake" | "inferno" | "multi_breath" | "meteor_rain"
+      | "tidal_pressure" | "deep_current" | "sea_surge" | "tsunami" | "void_wave" | "tidal_apocalypse";
+  healAttackerFlat?: number;
 }
 
 export interface Projectile {

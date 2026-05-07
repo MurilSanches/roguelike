@@ -30,7 +30,7 @@ export interface BowSystemContext {
   lootRng: Rng;
   spawnProjectile: (fx: number, fy: number, tx: number, ty: number) => void;
   actorAt: (x: number, y: number) => Actor | null;
-  performAttack: (attacker: Actor, defender: Actor) => void;
+  performAttack: (attacker: Actor, defender: Actor, opts?: { isProjectile?: boolean }) => void;
   killEnemy: (e: Enemy) => void;
   finishPlayerTurn: (checkExit: boolean) => boolean;
   clearInput: () => void;
@@ -64,7 +64,9 @@ export class BowSystem {
   }
 
   private get bowRange(): number {
-    return this.ctx.progress.equipped.ranged === "bow" ? BOW_RANGE : 0;
+    if (this.ctx.progress.equipped.ranged !== "bow") return 0;
+    const classBonus = this.ctx.progress.classId === "arqueiro" ? 1 : 0;
+    return BOW_RANGE + classBonus;
   }
 
   enterAimMode(): void {
@@ -222,9 +224,12 @@ export class BowSystem {
     const meleeBonus = weaponAtkBonus(equipped.melee, equipped.meleeTier);
     const bowBonus = rangedAtkBonus(equipped.ranged, equipped.rangedTier);
     const baseAttack = this.ctx.player.stats.attack;
-    const rangedAttack = Math.max(1, baseAttack - meleeBonus + bowBonus);
+    let rangedAttack = Math.max(1, baseAttack - meleeBonus + bowBonus);
+    if (this.ctx.progress.classId === "mago") {
+      rangedAttack = Math.ceil(rangedAttack * 1.5);
+    }
     this.ctx.player.stats.attack = rangedAttack;
-    this.ctx.performAttack(this.ctx.player, target);
+    this.ctx.performAttack(this.ctx.player, target, { isProjectile: true });
     const gainedDuringAttack = this.ctx.player.stats.attack - rangedAttack;
     this.ctx.player.stats.attack = Math.max(1, baseAttack + gainedDuringAttack);
     this.ctx.progress.attack = this.ctx.player.stats.attack;

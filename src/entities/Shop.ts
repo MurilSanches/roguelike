@@ -28,6 +28,19 @@ export const SHOP_PRICES: Record<ItemKind, number> = {
   artifact_atk:  50,
   artifact_def:  50,
   artifact_hp:   50,
+  relic_blood_amulet:        0,
+  relic_wind_ring:           0,
+  relic_thorn_shield:        0,
+  relic_predator_eye:        0,
+  relic_lead_sole:           0,
+  relic_assassin_cloak:      0,
+  relic_stone_heart:         0,
+  relic_resurrection_amulet: 0,
+  quest_crown:      0,
+  quest_soul_blade: 0,
+  quest_tome:       0,
+  quest_ward_rune:  0,
+  quest_compass:    0,
 };
 
 const SHOP_EQUIP = new Set<ItemKind>([
@@ -54,8 +67,8 @@ export const generateShopItems = (rng: Rng, depth = 1): ShopItem[] => {
     if (used.has(kind) && kind !== "potion_hp") continue;
     used.add(kind);
     const tier = SHOP_EQUIP.has(kind) ? rollTier(depth, rng) : 0;
-    const quantity = SHOP_STACKABLE.has(kind) && rng.next() < 0.45 ? rng.int(2, 4) : 1;
-    const price = Math.round(SHOP_PRICES[kind] * (1 + tier * 0.5)) * quantity;
+    const quantity = SHOP_STACKABLE.has(kind) && rng.next() < 0.20 ? rng.int(2, 3) : 1;
+    const price = Math.round(SHOP_PRICES[kind] * (1 + Math.min(tier, 4) * 0.35)) * quantity;
     picked.push({ kind, tier, price, quantity });
     i++;
   }

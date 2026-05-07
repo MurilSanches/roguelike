@@ -1,4 +1,7 @@
-import type { ArmorKind, ArtifactKind, BootsKind, HelmetKind, MeleeKind, RangedKind } from "./Item";
+import type { ArmorKind, ArtifactKind, BootsKind, HelmetKind, MeleeKind, RangedKind, RelicKind } from "./Item";
+import { CLASS_DEFS, type ClassId } from "./PlayerClass";
+import { weaponAtkBonus } from "./Item";
+import type { Quest } from "./Quest";
 
 export type WeaponMode = "auto" | "melee" | "ranged";
 
@@ -32,47 +35,71 @@ export interface PlayerProgress {
   artifactArrowCharge: number;
   gold: number;
   artifacts: ArtifactKind[];
+  relics: RelicKind[];
   equipped: Equipped;
   hp: number;
   maxHp: number;
   attack: number;
   defense: number;
+  xpMult: number;
+  goldMult: number;
+  classId: ClassId | undefined;
+  quests: Quest[];
+  minstrelBoostKills: number;
+  fairyUsed: boolean;
 }
 
-export const createProgress = (): PlayerProgress => ({
-  level: 1,
-  xp: 0,
-  xpToNext: xpToNext(1),
-  kills: 0,
-  depth: 1,
-  turns: 0,
-  potions: 1,
-  potionsFury: 0,
-  potionsTank: 0,
-  potionsShield: 0,
-  potionsAgility: 0,
-  arrowsFire: 0,
-  arrowsPoison: 0,
-  artifactArrowCharge: 0,
-  gold: 0,
-  artifacts: [],
-  equipped: {
-    melee: null,
-    ranged: null,
-    armor: null,
-    helmet: null,
-    boots: null,
-    meleeTier: 0,
-    rangedTier: 0,
-    armorTier: 0,
-    helmetTier: 0,
-    bootsTier: 0,
-  },
-  hp: 20,
-  maxHp: 20,
-  attack: 4,
-  defense: 1,
-});
+export const createProgress = (classId?: ClassId): PlayerProgress => {
+  const cls = classId !== undefined ? CLASS_DEFS[classId] : undefined;
+  const baseHp     = cls?.baseHp     ?? 20;
+  const baseAtk    = cls?.baseAttack ?? 4;
+  const baseDef    = cls?.baseDefense ?? 1;
+  const meleeKind  = cls?.startingMelee ?? null;
+  const rangedKind = cls?.startingRanged ?? null;
+  const meleeBonus = weaponAtkBonus(meleeKind, 0);
+
+  return {
+    level: 1,
+    xp: 0,
+    xpToNext: xpToNext(1),
+    kills: 0,
+    depth: 1,
+    turns: 0,
+    potions: 1,
+    potionsFury: 0,
+    potionsTank: 0,
+    potionsShield: 0,
+    potionsAgility: 0,
+    arrowsFire: 0,
+    arrowsPoison: cls?.startingArrowsPoison ?? 0,
+    artifactArrowCharge: 0,
+    gold: 0,
+    artifacts: [],
+    relics: [],
+    equipped: {
+      melee: meleeKind,
+      ranged: rangedKind,
+      armor: null,
+      helmet: null,
+      boots: null,
+      meleeTier: 0,
+      rangedTier: 0,
+      armorTier: 0,
+      helmetTier: 0,
+      bootsTier: 0,
+    },
+    hp: baseHp,
+    maxHp: baseHp,
+    attack: baseAtk + meleeBonus,
+    defense: baseDef,
+    xpMult: 1.0,
+    goldMult: 1.0,
+    classId: classId,
+    quests: [],
+    minstrelBoostKills: 0,
+    fairyUsed: false,
+  };
+};
 
 const LEVEL_XP_BASE = 15;
 const LEVEL_XP_SCALE = 1.4;

@@ -1,3 +1,4 @@
+import { ELITE_REGEN_INTERVAL_S } from "../config/gameConstants";
 import type { Rng } from "../utils/rng";
 import type { Floor } from "../world/Floor";
 import type { Room } from "../world/Room";
@@ -19,6 +20,7 @@ import {
   NINE_TAIL_FOX_CONFIG,
   NIAN_CONFIG,
   NINE_HEAD_BIRD_CONFIG,
+  type EliteModifier,
   type EnemyConfig,
 } from "./Enemy";
 
@@ -29,10 +31,16 @@ export interface SpawnOptions {
   depth?: number;
 }
 
-const DEFAULTS = {
-  minPerRoom: 0,
-  maxPerRoom: 2,
-  depth: 1,
+export const ELITE_ROOM_GOLD_MULT = 1.5;
+
+export const eliteChanceForDepth = (depth: number): number =>
+  Math.min(0.25, 0.08 + Math.floor(depth / 5) * 0.02);
+
+const densityForDepth = (depth: number): { min: number; max: number } => {
+  if (depth <= 4)  return { min: 0, max: 2 };
+  if (depth <= 9)  return { min: 1, max: 3 };
+  if (depth <= 14) return { min: 1, max: 4 };
+  return { min: 2, max: 5 };
 };
 
 const configsForDepth = (depth: number): EnemyConfig[] => {
@@ -57,12 +65,25 @@ const configsForDepth = (depth: number): EnemyConfig[] => {
   return [QILIN_CONFIG, PIXIU_CONFIG, NIAN_CONFIG, NINE_TAIL_FOX_CONFIG];
 };
 
+const ELITE_MODIFIERS: EliteModifier[] = ["veloz", "blindado", "explosivo", "regenerador", "espinhoso"];
+
+export function applyEliteModifier(enemy: Enemy, rng: Rng): void {
+  enemy.elite = true;
+  enemy.eliteModifier = rng.pick(ELITE_MODIFIERS);
+  enemy.stats.maxHp  *= 2;
+  enemy.stats.hp      = enemy.stats.maxHp;
+  enemy.stats.attack += 2;
+  enemy.stats.defense += 1;
+  enemy.eliteRegenTimer = ELITE_REGEN_INTERVAL_S;
+}
+
 const scaleConfig = (config: EnemyConfig, depth: number): EnemyConfig => {
   const tier = Math.floor((depth - 1) / 3);
   if (tier === 0) return config;
   const hp  = Math.round(config.stats.hp     * (1 + tier * 0.10));
-  const atk = Math.round(config.stats.attack * (1 + tier * 0.05));
-  return { ...config, stats: { hp, maxHp: hp, attack: atk, defense: config.stats.defense } };
+  const atk = Math.round(config.stats.attack * (1 + tier * 0.10));
+  const def = Math.floor(config.stats.defense + tier * 0.5);
+  return { ...config, stats: { hp, maxHp: hp, attack: atk, defense: def } };
 };
 
 export const spawnEnemies = (
@@ -70,11 +91,13 @@ export const spawnEnemies = (
   rng: Rng,
   opts: SpawnOptions = {},
 ): Enemy[] => {
-  const min   = opts.minPerRoom ?? DEFAULTS.minPerRoom;
-  const max   = opts.maxPerRoom ?? DEFAULTS.maxPerRoom;
-  const depth = opts.depth      ?? DEFAULTS.depth;
-  const skip  = new Set(opts.skipRoomIndices ?? [0]);
-  const pool  = configsForDepth(depth).map(c => scaleConfig(c, depth));
+  const depth   = opts.depth ?? 1;
+  const density = densityForDepth(depth);
+  const min     = opts.minPerRoom ?? density.min;
+  const max     = opts.maxPerRoom ?? density.max;
+  const skip    = new Set(opts.skipRoomIndices ?? [0]);
+  const pool    = configsForDepth(depth).map(c => scaleConfig(c, depth));
+  const elite   = eliteChanceForDepth(depth);
 
   const enemies: Enemy[] = [];
   const taken = new Set<string>();
@@ -84,11 +107,23 @@ export const spawnEnemies = (
   for (let i = 0; i < floor.rooms.length; i++) {
     if (skip.has(i)) continue;
     const count = min + rng.int(0, max - min + 1);
+
+    // Pick 2 types when spawning 3+ enemies for spread
+    let roomPool = pool;
+    if (count >= 3 && pool.length >= 2) {
+      const t1 = rng.int(0, pool.length);
+      let t2 = rng.int(0, pool.length - 1);
+      if (t2 >= t1) t2++;
+      roomPool = [pool[t1]!, pool[t2]!];
+    }
+
     for (let k = 0; k < count; k++) {
       const pos = pickSpawnTile(floor.rooms[i]!, floor, rng, taken);
       if (!pos) break;
       taken.add(`${pos.x},${pos.y}`);
-      enemies.push(new Enemy(pos.x, pos.y, rng.pick(pool)));
+      const enemy = new Enemy(pos.x, pos.y, rng.pick(roomPool));
+      if (depth >= 3 && rng.next() < elite) applyEliteModifier(enemy, rng);
+      enemies.push(enemy);
     }
   }
   return enemies;
@@ -110,3 +145,51 @@ const pickSpawnTile = (
   }
   return null;
 };
+
+export function spawnEliteRoom(room: Room, floor: Floor, rng: Rng, depth: number): Enemy[] {
+  const pool = configsForDepth(depth).map(c => scaleConfig(c, depth));
+  const taken = new Set<string>();
+  taken.add(`${floor.entrance.x},${floor.entrance.y}`);
+  taken.add(`${floor.exit.x},${floor.exit.y}`);
+  const result: Enemy[] = [];
+
+  const elitePos = pickSpawnTile(room, floor, rng, taken);
+  if (elitePos) {
+    taken.add(`${elitePos.x},${elitePos.y}`);
+    const e = new Enemy(elitePos.x, elitePos.y, rng.pick(pool));
+    applyEliteModifier(e, rng);
+    e.goldMultiplier = ELITE_ROOM_GOLD_MULT;
+    result.push(e);
+  }
+
+  const normalPos = pickSpawnTile(room, floor, rng, taken);
+  if (normalPos) {
+    taken.add(`${normalPos.x},${normalPos.y}`);
+    const e = new Enemy(normalPos.x, normalPos.y, rng.pick(pool));
+    e.goldMultiplier = ELITE_ROOM_GOLD_MULT;
+    result.push(e);
+  }
+
+  return result;
+}
+
+export function spawnDensityRoom(room: Room, floor: Floor, rng: Rng, depth: number): Enemy[] {
+  const density = densityForDepth(depth);
+  const pool = configsForDepth(depth).map(c => scaleConfig(c, depth));
+  const elite = eliteChanceForDepth(depth);
+  const taken = new Set<string>();
+  taken.add(`${floor.entrance.x},${floor.entrance.y}`);
+  taken.add(`${floor.exit.x},${floor.exit.y}`);
+  const result: Enemy[] = [];
+
+  for (let k = 0; k < density.max; k++) {
+    const pos = pickSpawnTile(room, floor, rng, taken);
+    if (!pos) break;
+    taken.add(`${pos.x},${pos.y}`);
+    const e = new Enemy(pos.x, pos.y, rng.pick(pool));
+    if (depth >= 3 && rng.next() < elite) applyEliteModifier(e, rng);
+    result.push(e);
+  }
+
+  return result;
+}

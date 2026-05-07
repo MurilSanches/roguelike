@@ -93,7 +93,7 @@ export const spawnBoss = (floor: Floor, depth: number, _rng: Rng): Enemy | null 
   if (roomIdx < 0) return null;
   const center = roomCenter(floor.rooms[roomIdx]!);
   const enemy = new Enemy(center.x, center.y, config);
-  // Ghost King starts invulnerable (phase 1 = ethereal); EnemyAI keeps it refreshed
+  // Ghost King starts invulnerable (phase 1 = ethereal); becomes vulnerable after each haunt
   if (base.kind === "ghost_king") enemy.invulnerableFor = 1.0;
   return enemy;
 };

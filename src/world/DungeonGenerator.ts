@@ -14,14 +14,14 @@ export interface DungeonOptions {
 }
 
 const DEFAULTS = {
-  maxRoomAttempts: 30,
-  roomMinSize: 4,
-  roomMaxSize: 12,
+  maxRoomAttempts: 50,
+  roomMinSize: 8,
+  roomMaxSize: 20,
   roomMargin: 1,
 } as const;
 
-const BOSS_ROOM_W = 14;
-const BOSS_ROOM_H = 12;
+const BOSS_ROOM_W = 20;
+const BOSS_ROOM_H = 16;
 
 const carveRoom = (tiles: Uint8Array, width: number, room: Room): void => {
   for (let y = room.y; y < room.y + room.h; y++) {

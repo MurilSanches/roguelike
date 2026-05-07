@@ -1,6 +1,7 @@
 import type { EnemyKind } from "../entities/Enemy";
-import type { ItemKind } from "../entities/Item";
+import type { ItemKind, RelicKind } from "../entities/Item";
 import type { PropKind } from "../entities/Prop";
+import type { NpcKind } from "../entities/NPC";
 import { TEX } from "../config/texKeys";
 
 export const ENEMY_TEX_MAP: Record<EnemyKind, string> = {
@@ -49,6 +50,30 @@ export const ITEM_TEX_MAP: Record<ItemKind, string> = {
   artifact_atk:   TEX.ARTIFACT_ATK,
   artifact_def:   TEX.ARTIFACT_DEF,
   artifact_hp:    TEX.ARTIFACT_HP,
+  relic_blood_amulet:        TEX.RELIC_BLOOD_AMULET,
+  relic_wind_ring:           TEX.RELIC_WIND_RING,
+  relic_thorn_shield:        TEX.RELIC_THORN_SHIELD,
+  relic_predator_eye:        TEX.RELIC_PREDATOR_EYE,
+  relic_lead_sole:           TEX.RELIC_LEAD_SOLE,
+  relic_assassin_cloak:      TEX.RELIC_ASSASSIN_CLOAK,
+  relic_stone_heart:         TEX.RELIC_STONE_HEART,
+  relic_resurrection_amulet: TEX.RELIC_RESURRECTION_AMULET,
+  quest_crown:      TEX.QUEST_CROWN,
+  quest_soul_blade: TEX.QUEST_SOUL_BLADE,
+  quest_tome:       TEX.QUEST_TOME,
+  quest_ward_rune:  TEX.QUEST_WARD_RUNE,
+  quest_compass:    TEX.QUEST_COMPASS,
+};
+
+export const RELIC_TEX_MAP: Record<RelicKind, string> = {
+  relic_blood_amulet:        TEX.RELIC_BLOOD_AMULET,
+  relic_wind_ring:           TEX.RELIC_WIND_RING,
+  relic_thorn_shield:        TEX.RELIC_THORN_SHIELD,
+  relic_predator_eye:        TEX.RELIC_PREDATOR_EYE,
+  relic_lead_sole:           TEX.RELIC_LEAD_SOLE,
+  relic_assassin_cloak:      TEX.RELIC_ASSASSIN_CLOAK,
+  relic_stone_heart:         TEX.RELIC_STONE_HEART,
+  relic_resurrection_amulet: TEX.RELIC_RESURRECTION_AMULET,
 };
 
 export const PROP_TEX_MAP: Record<PropKind, string> = {
@@ -59,4 +84,33 @@ export const PROP_TEX_MAP: Record<PropKind, string> = {
   merchant:      TEX.MERCHANT,
   merchant_tent: TEX.MERCHANT_TENT,
   bone_wall:     TEX.BONE_WALL,
+  portal:        TEX.PORTAL,
+};
+
+export const NPC_TEX_MAP: Record<NpcKind, string> = {
+  merchant:          TEX.NPC_MERCHANT,
+  blacksmith:        TEX.NPC_BLACKSMITH,
+  priestess:         TEX.NPC_PRIESTESS,
+  elder:             TEX.NPC_ELDER,
+  witch:             TEX.NPC_WITCH,
+  stranger:          TEX.NPC_STRANGER,
+  barkeep:           TEX.NPC_BARKEEP,
+  shady_guy:         TEX.NPC_SHADY,
+  captain:           TEX.NPC_CAPTAIN,
+  dwarf:             TEX.NPC_DWARF,
+  jester:            TEX.NPC_JESTER,
+  king:              TEX.NPC_KING,
+  gypsy:             TEX.NPC_GYPSY,
+  beggar:            TEX.NPC_BEGGAR,
+  minstrel:          TEX.NPC_MINSTREL,
+  guard:             TEX.NPC_GUARD,
+  fairy:             TEX.NPC_FAIRY,
+  barmaid:           TEX.NPC_BARMAID,
+  fire_knight:       TEX.NPC_FIRE_KNIGHT,
+  water_priestess:   TEX.NPC_WATER_PRIESTESS,
+  wind_hashashin:    TEX.NPC_WIND_HASHASHIN,
+  crystal_mauler:    TEX.NPC_CRYSTAL_MAULER,
+  leaf_ranger:       TEX.NPC_LEAF_RANGER,
+  ground_monk:       TEX.NPC_GROUND_MONK,
+  metal_bladekeeper: TEX.NPC_METAL_BLADEKEEPER,
 };
