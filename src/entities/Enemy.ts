@@ -302,6 +302,7 @@ export class Enemy extends Actor {
   callToArmsUsed     = false; // orc_king: call to arms spent
   phylacterySpawned  = false; // lich: phylactery tile created
   frenzyTurns        = 0;    // goblin_king: remaining frenzy turns
+  rampageTurns       = 0;    // orc_king: 1 = second hit pending
 
   constructor(x: number, y: number, config: EnemyConfig) {
     super({ x, y }, { ...config.stats });

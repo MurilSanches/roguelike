@@ -5,8 +5,11 @@ import { GAME_WIDTH } from "../config/phaserConfig";
 import { CLASS_DEFS, CLASS_ORDER, type ClassId } from "../entities/PlayerClass";
 import { createProgress } from "../entities/PlayerProgress";
 import { applyMetaToProgress, loadMeta } from "../systems/MetaProgress";
+import { loadRun } from "../systems/SaveSystem";
+
 export interface ClassSelectData {
   seed?: number;
+  continuing?: boolean;
 }
 
 export class ClassSelectScene extends Phaser.Scene {
@@ -17,6 +20,7 @@ export class ClassSelectScene extends Phaser.Scene {
   private detailStats!: Phaser.GameObjects.Text;
   private portrait!: Phaser.GameObjects.Image;
   private seedVal: number | undefined;
+  private continuing = false;
 
   constructor() {
     super({ key: "ClassSelectScene" });
@@ -25,9 +29,20 @@ export class ClassSelectScene extends Phaser.Scene {
   init(data: ClassSelectData): void {
     this.selectedIdx = 0;
     this.seedVal = data.seed;
+    this.continuing = data.continuing ?? false;
   }
 
   create(): void {
+    if (this.continuing) {
+      const save = loadRun();
+      if (save) {
+        this.scene.start("GameScene", { seed: save.seed, depth: save.depth, progress: save.progress });
+      } else {
+        this.scene.start("TitleScene");
+      }
+      return;
+    }
+
     const cx = GAME_WIDTH / 2;
 
     this.add.text(cx, 32, "Escolha sua Classe", {

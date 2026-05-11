@@ -2,6 +2,7 @@ import * as Phaser from "phaser";
 import { TEXT_COLOR } from "../config/colors";
 import { FONT_FAMILY, PULSE_DURATION } from "../config/ui";
 import { GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
+import { hasSave, loadRun } from "../systems/SaveSystem";
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -59,5 +60,17 @@ export class TitleScene extends Phaser.Scene {
       const seed = urlSeed ? Number(urlSeed) : undefined;
       this.scene.start("ClassSelectScene", { seed });
     });
+
+    if (hasSave()) {
+      const save = loadRun()!;
+      const saveText = `[R]  Retomar  (Andar ${save.depth})`;
+      const continueT = this.add.text(cx, cy + 55 + menuItems.length * 26 + 10, saveText, {
+        fontSize: "15px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.BLUE,
+      }).setOrigin(0.5).setAlpha(0);
+      this.tweens.add({ targets: continueT, alpha: 0.95, delay: 900 + menuItems.length * 100, duration: 400 });
+      kb.addKey(Phaser.Input.Keyboard.KeyCodes.R).once("down", () => {
+        this.scene.start("ClassSelectScene", { continuing: true });
+      });
+    }
   }
 }

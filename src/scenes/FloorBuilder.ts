@@ -34,6 +34,8 @@ export interface FloorBuildInput {
   progress: PlayerProgress;
   inputAdapter: PhaserInputAdapter;
   enemyCooldownBonus?: number;
+  portalEarly?: boolean;
+  relicShop?: boolean;
 }
 
 export interface FloorBuildResult {
@@ -160,7 +162,8 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
   const relicRoomIdx     = depth >= 3 && floor.rooms.length > 8 ? pickSpecialRoom(4) : -1;
   const npcRoom1Idx      = floor.rooms.length > 5  ? pickSpecialRoom(4) : -1;
   const npcRoom2Idx      = floor.rooms.length > 7  ? pickSpecialRoom(4) : -1;
-  const portalRoomIdx    = depth >= 8 && floor.rooms.length > 9 ? pickSpecialRoom(5) : -1;
+  const portalMinDepth   = input.portalEarly ? 5 : 8;
+  const portalRoomIdx    = depth >= portalMinDepth && floor.rooms.length > 9 ? pickSpecialRoom(5) : -1;
   const eliteRoomIdx     = depth >= 5  && floor.rooms.length > 8  ? pickSpecialRoom(4) : -1;
   const densityRoomIdx   = depth >= 8  && floor.rooms.length > 9  ? pickSpecialRoom(4) : -1;
 
@@ -296,7 +299,7 @@ export function buildFloor(scene: Phaser.Scene, input: FloorBuildInput): FloorBu
 
   let shopItems: ShopItem[] = [];
   if (merchantRoomIdx >= 0) {
-    shopItems = generateShopItems(lootRng, depth);
+    shopItems = generateShopItems(lootRng, depth, input.relicShop);
     const mr = floor.rooms[merchantRoomIdx]!;
     const mc = roomCenter(mr);
     if (floor.isWalkable(mc.x, mc.y)) {

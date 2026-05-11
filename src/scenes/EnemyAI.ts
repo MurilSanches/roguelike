@@ -18,7 +18,7 @@ import {
   JI_SUMMON_CD, JI_CURSE_DEF_CD,
   GK_FRENZY_CD,
   SW_CLOUD_STEP_CD,
-  OK_BATTLE_CRY_CD, OK_SUMMON_ORCS_CD,
+  OK_BATTLE_CRY_CD, OK_SUMMON_ORCS_CD, OK_RAMPAGE_CD,
 } from "../config/gameConstants";
 import type { Actor } from "../entities/Actor";
 import { Enemy, type EnemyKind } from "../entities/Enemy";
@@ -730,6 +730,13 @@ export class EnemyAI {
         ctx.log.push("Adrenalina! O Rei Orc cura 25 HP!", "death");
       } else if (action.kind === "rampage") {
         resolveRampage(enemy, ctx);
+        if (enemy.rampageTurns > 0) {
+          enemy.rampageTurns = 0;
+          enemy.specialCooldown = OK_RAMPAGE_CD;
+        } else {
+          enemy.rampageTurns = 1;
+          enemy.specialCooldown = 0;
+        }
       } else if (action.kind === "call_to_arms") {
         resolveCallToArms(enemy, ctx, this.scene);
       } else if (action.kind === "frost_nova") {

@@ -22,7 +22,8 @@ import {
   TANK_DEF, WORLD_H, WORLD_W, ZOOM_TRANS_MS,
 } from "../config/gameConstants";
 import { CombatManager } from "./CombatManager";
-import { enemyCooldownBonus as getEnemyCooldownBonus, loadMeta, type MetaData } from "../systems/MetaProgress";
+import { enemyCooldownBonus as getEnemyCooldownBonus, hasUnlock, loadMeta, type MetaData } from "../systems/MetaProgress";
+import { deleteSave, saveRun } from "../systems/SaveSystem";
 import { PropsSystem } from "./PropsSystem";
 import { BuffSystem } from "./BuffSystem";
 import { FogRenderer } from "./FogRenderer";
@@ -271,6 +272,8 @@ export class GameScene extends Phaser.Scene {
       progress:            this.progress,
       inputAdapter:        this.inputAdapter,
       enemyCooldownBonus:  getEnemyCooldownBonus(this.meta),
+      portalEarly:         hasUnlock(this.meta, "unlock_portal_early"),
+      relicShop:           hasUnlock(this.meta, "unlock_relic_shop"),
     });
 
     this.lootRng      = result.lootRng;
@@ -985,6 +988,7 @@ export class GameScene extends Phaser.Scene {
     this.npcSystem?.notifyDepth(nextDepth);
     this.npcSystem?.notifyTurnCount(this.progress.turns);
     this.npcSystem?.tryClaimPendingRewards();
+    saveRun(this.seed, nextDepth, this.progress);
     this.scene.restart({ seed: this.seed, depth: nextDepth, progress: this.progress } as GameSceneData);
   }
 
@@ -997,6 +1001,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private endGame(): void {
+    deleteSave();
     this.scene.start("GameOverScene", { progress: this.progress, seed: this.seed } as GameOverData);
   }
 }

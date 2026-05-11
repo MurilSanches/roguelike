@@ -9,7 +9,7 @@ import {
   GK_ROCK_THROW_CD,
   GHOST_SOUL_DRAIN_CD, GHOST_WAIL_AOE_CD, GHOST_BANSHEE_CD,
   SW_STAFF_SPIN_CD, SW_STAFF_EXTEND_CD, SW_CLONE_72_CD, SW_HAVOC_CD, SW_GOLDEN_SLAM_CD,
-  OK_BOULDER_CD, OK_CLEAVE_CD, OK_SHATTER_CD, OK_RAMPAGE_CD,
+  OK_BOULDER_CD, OK_CLEAVE_CD, OK_SHATTER_CD,
   LICH_FROST_NOVA_CD, LICH_SOUL_RIP_CD, LICH_NECRO_SURGE_CD, LICH_DEATH_COIL_CD, LICH_TRIPLE_CD, LICH_PRISON_CD,
   JI_QI_DRAIN_CD, JI_HOP_COMBO_CD, JI_BLOOD_MISSILE_CD, JI_BLOOD_NOVA_CD,
   TK_TREE_SMASH_CD, TK_EARTHQUAKE_CD, TK_BOULDER_ROLL_CD, TK_WAR_CRY_CD, TK_EARTH_SPIKE_CD, TK_GIANT_STOMP_CD,
@@ -477,8 +477,8 @@ export function resolveGroundShatter(caster: Enemy, ctx: EnemyAIContext): void {
 export function resolveRampage(caster: Enemy, ctx: EnemyAIContext): void {
   const tiles = buildSquareTiles(caster.gridPos, 1, (x, y) => ctx.floor.isWalkable(x, y));
   ctx.pendingAttacks.push({ attacker: caster, targetTiles: tiles, elapsed: 0, duration: ATTACK_TELEGRAPH_S, isRanged: false, kind: "rampage" });
-  caster.specialCooldown = OK_RAMPAGE_CD;
-  ctx.log.push("FRENESI! Ataca todos ao redor!", "death");
+  // CD is managed by EnemyAI (first hit → cd=0 for repeat; second hit → OK_RAMPAGE_CD)
+  ctx.log.push(caster.rampageTurns > 0 ? "FRENESI continua!" : "FRENESI! Ataca todos ao redor — duas vezes!", "death");
 }
 
 export function resolveCallToArms(caster: Enemy, ctx: EnemyAIContext, scene: Phaser.Scene): void {

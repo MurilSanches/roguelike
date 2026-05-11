@@ -7,6 +7,10 @@ import {
   addLifetimeKill,
   applyMetaToProgress,
   enemyCooldownBonus,
+  canBuyUnlock,
+  buyUnlock,
+  hasUnlock,
+  UNLOCK_COST,
   type MetaData,
 } from "../../systems/MetaProgress";
 import { createProgress } from "../../entities/PlayerProgress";
@@ -16,6 +20,14 @@ function freshMeta(): MetaData {
     lifetimeKills: 0,
     spentKills: 0,
     upgrades: { hp: 0, atk: 0, def: 0, xp_mult: 0, gold_mult: 0, enemy_slow: 0 },
+    unlocks: {
+      unlock_parry: false,
+      unlock_kite_range: false,
+      unlock_combo_cap: false,
+      unlock_shadow_turns: false,
+      unlock_relic_shop: false,
+      unlock_portal_early: false,
+    },
   };
 }
 
@@ -149,5 +161,53 @@ describe("enemyCooldownBonus", () => {
     const meta = freshMeta();
     meta.upgrades.enemy_slow = 3;
     expect(enemyCooldownBonus(meta)).toBeCloseTo(0.6);
+  });
+});
+
+describe("hasUnlock", () => {
+  it("false by default", () => {
+    expect(hasUnlock(freshMeta(), "unlock_parry")).toBe(false);
+  });
+});
+
+describe("canBuyUnlock", () => {
+  it("false when not enough kills", () => {
+    const meta = freshMeta();
+    meta.lifetimeKills = 100;
+    expect(canBuyUnlock(meta, "unlock_parry")).toBe(false);
+  });
+
+  it("true when enough kills", () => {
+    const meta = freshMeta();
+    meta.lifetimeKills = UNLOCK_COST.unlock_parry;
+    expect(canBuyUnlock(meta, "unlock_parry")).toBe(true);
+  });
+
+  it("false when already unlocked", () => {
+    const meta = freshMeta();
+    meta.lifetimeKills = 9999;
+    meta.unlocks.unlock_parry = true;
+    expect(canBuyUnlock(meta, "unlock_parry")).toBe(false);
+  });
+});
+
+describe("buyUnlock", () => {
+  it("returns false when cannot buy", () => {
+    expect(buyUnlock(freshMeta(), "unlock_parry")).toBe(false);
+  });
+
+  it("deducts spentKills and sets flag", () => {
+    const meta = freshMeta();
+    meta.lifetimeKills = 500;
+    expect(buyUnlock(meta, "unlock_parry")).toBe(true);
+    expect(meta.unlocks.unlock_parry).toBe(true);
+    expect(meta.spentKills).toBe(UNLOCK_COST.unlock_parry);
+  });
+
+  it("cannot buy the same unlock twice", () => {
+    const meta = freshMeta();
+    meta.lifetimeKills = 9999;
+    buyUnlock(meta, "unlock_relic_shop");
+    expect(buyUnlock(meta, "unlock_relic_shop")).toBe(false);
   });
 });

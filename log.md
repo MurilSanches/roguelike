@@ -4,6 +4,12 @@
 > Prefixo: `## [YYYY-MM-DD] tipo | descrição`
 > Tipos: `ingest`, `query`, `lint`, `decisao`, `manutencao`
 
+## [2026-05-11] manutencao | Rampage OrcKing: repete no turno seguinte (rampageTurns flag). 1º hit → cd=0 + rampageTurns=1; 2º hit → cd=OK_RAMPAGE_CD + rampageTurns=0. 447 testes.
+
+## [2026-05-11] ingest | Fase 6 — Save System: SaveSystem.ts (saveRun/loadRun/deleteSave/hasSave em localStorage), descend() salva automaticamente, endGame() deleta save, TitleScene mostra [R] Retomar com andar salvo, ClassSelectScene pula seleção ao continuar. 447 testes passando.
+
+## [2026-05-11] ingest | Fase 5 — Meta Mechanics: 6 unlocks booleanos (UnlockId), seção Mecânicas em UpgradeShopScene, relic shop (80g) em Shop.ts, portal early (depth 5) em FloorBuilder, wiring em GameScene. 447 testes passando.
+
 ## [2026-05-07] ingest | Fase 4 — Quest Agency: 5 novos tipos (no_damage, speed_floor, weapon_only, pacifist_room, elite_hunt), 7 funções notify em QuestSystem, wiring em GameScene/CombatManager/EffectsSystem/PlayerActionSystem, NPCs atualizados, 57 novos testes (440 total)
 
 ## [2026-05-07] ingest | Fase 3 — Class Identity: 6 mecânicas únicas por classe implementadas
