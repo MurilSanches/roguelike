@@ -4,7 +4,6 @@ import {
   AI_NOISE_CHANCE, AI_NOISE_DIST, ATTACK_TELEGRAPH_S,
   DRAGON_AGGRO_COOLDOWN_S, DRAGON_CHARGE_TELEGRAPH_S, DRAGON_PHASE2_INVULN_S, DRAGON_TAIL_TELEGRAPH_S,
   ELITE_REGEN_INTERVAL_S,
-  ENEMY_COOLDOWN_S, ENEMY_LABEL,
   GHOST_KING_PHASE2_COOLDOWN_S, GHOST_KING_PHASE3_COOLDOWN_S,
   GOBLIN_KING_PHASE2_COOLDOWN_S, GOBLIN_KING_PHASE3_COOLDOWN_S,
   JIANGSHI_PHASE2_COOLDOWN_S, JIANGSHI_PHASE3_COOLDOWN_S,
@@ -15,6 +14,9 @@ import {
   SUN_WUKONG_PHASE2_COOLDOWN_S, SUN_WUKONG_PHASE3_COOLDOWN_S,
   TROLL_KING_PHASE2_COOLDOWN_S, TROLL_KING_PHASE3_COOLDOWN_S,
   BOSS_PHASE2_HP, BOSS_PHASE3_HP, DRAGON_PHASE2_HP, DRAGON_PHASE3_HP,
+  MIDGARD_SERPENTE_PHASE2_COOLDOWN_S, MIDGARD_SERPENTE_PHASE3_COOLDOWN_S,
+  THOR_PHASE2_COOLDOWN_S, THOR_PHASE3_COOLDOWN_S,
+  LOKI_PHASE2_COOLDOWN_S, LOKI_PHASE3_COOLDOWN_S,
   JI_SUMMON_CD, JI_CURSE_DEF_CD,
   GK_FRENZY_CD,
   SW_CLOUD_STEP_CD,
@@ -31,6 +33,8 @@ import {
   decideLong, decideFenghuang, decideQilin, decidePixiu, decideNineTailFox, decideNian,
   decideNineHeadBird, decideJiangshi, decideKun, decideSunWukong,
   decideGoblinBehavior, decideOrc, decideTroll, decideSkeleton, decideArcher, decideGhostBehavior,
+  decideViking, decideValkyrie, decideIceJotun, decideFenrirWolf,
+  decideMidgardSerpente, decideThor, decideLoki,
   hasLineOfSight,
   LICH_SPECIAL_COOLDOWN, DRAGON_SPECIAL_COOLDOWN, NECROMANCER_SPECIAL_COOLDOWN,
   GOBLIN_KING_SPECIAL_COOLDOWN, ORC_KING_SPECIAL_COOLDOWN,
@@ -67,12 +71,20 @@ import {
   resolveMultiBreath, resolveMeteorRain,
   resolveTidalPressure, resolveDeepCurrent, resolveSeaSurge, resolveTsunami,
   resolveVoidWave, resolveAbyssalPull, resolveTidalApocalypse,
+  // nordic
+  resolveShieldBash, resolveFrenzyStrike, resolveSpearThrow, resolveIceSlam, resolvePackHowl,
+  resolveSerpentWave, resolvePoisonBorder, resolveSerpentTail, resolveSerpentCoil, resolveVenomStorm,
+  resolveHammerThrow, resolveLightningStrike, resolveChainLightning,
+  resolveSummonValkyries, resolveStormForm, resolveMjolnirSpin,
+  resolveSpawnLokiClones, resolveLokiSwap, resolveControlHex, resolveIllusionAttack,
+  resolveChaosField, resolveTrueForm,
 } from "./BossActions";
 import { manhattan } from "../utils/math";
 import type { Rng } from "../utils/rng";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
 import type { PendingAttack } from "./GameTypes";
+import { BOSS_CYCLE_KINDS } from "../entities/spawnBoss";
 
 export interface EnemyAIContext {
   floor: Floor;
@@ -130,6 +142,8 @@ export class EnemyAI {
 
       // Passive time-based status updates (every frame)
       if (enemy.tauntedTimer > 0) enemy.tauntedTimer = Math.max(0, enemy.tauntedTimer - dt);
+      if (enemy.staggerFor > 0) enemy.staggerFor = Math.max(0, enemy.staggerFor - dt);
+      if (enemy.invulnerableFor > 0) enemy.invulnerableFor = Math.max(0, enemy.invulnerableFor - dt);
       if (enemy.recoveryCooldown > 0) {
         enemy.recoveryCooldown = Math.max(0, enemy.recoveryCooldown - dt);
         const go = ctx.enemyGOs.get(enemy);
@@ -157,6 +171,7 @@ export class EnemyAI {
 
       // Stun: skip this turn
       if (enemy.stunTurns > 0) { enemy.stunTurns--; continue; }
+      if (enemy.staggerFor > 0) continue;
 
       if (enemy.regenPerTurn > 0 && enemy.stats.hp < enemy.stats.maxHp) {
         enemy.stats.hp = Math.min(enemy.stats.maxHp, enemy.stats.hp + enemy.regenPerTurn);
@@ -165,9 +180,9 @@ export class EnemyAI {
       if (enemy.poisonTurns > 0) {
         enemy.stats.hp -= enemy.poisonDmg;
         enemy.poisonTurns--;
-        ctx.log.push(`Veneno causa ${enemy.poisonDmg} dano a ${ENEMY_LABEL[enemy.kind]}.`, "combat");
+        ctx.log.push(`Veneno causa ${enemy.poisonDmg} dano a ${enemy.label}.`, "combat");
         if (enemy.isDead) {
-          ctx.log.push(`${ENEMY_LABEL[enemy.kind]} morreu pelo veneno.`, "good");
+          ctx.log.push(`${enemy.label} morreu pelo veneno.`, "good");
           ctx.killEnemy(enemy);
           continue;
         }
@@ -313,16 +328,63 @@ export class EnemyAI {
           ctx.log.push("O Kun desencadeia o poder abissal!", "death");
         }
       }
-      // Ghost King phase 1: ethereal (invulnerable) until it haunts; vulnerable while specialCooldown > 0
+      if (enemy.kind === "midgard_serpente") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          enemy.serpentPoisonActive = false;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x44cc44, 20, 600);
+          ctx.log.push("A Serpente de Midgard libera veneno pela arena!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x228822, 30, 800);
+          ctx.log.push("A Serpente de Midgard desencadeia tempestade de veneno!", "death");
+        }
+      }
+      if (enemy.kind === "thor") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xffee00, 22, 600);
+          ctx.log.push("Thor invoca raios encadeados!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          enemy.thorStormActive = false;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0xffaa00, 32, 900);
+          ctx.log.push("Thor entra na Forma Tempestade!", "death");
+        }
+      }
+      if (enemy.kind === "loki") {
+        if (enemy.phase === 1 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE2_HP) {
+          enemy.phase = 2;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x9944cc, 20, 600);
+          ctx.log.push("Loki controla sua mente!", "death");
+        } else if (enemy.phase === 2 && enemy.stats.hp <= enemy.stats.maxHp * BOSS_PHASE3_HP) {
+          enemy.phase = 3;
+          enemy.invulnerableFor = 0.8;
+          enemy.specialCooldown = 0;
+          ctx.spawnParticles(enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2, 0x6600aa, 30, 800);
+          ctx.log.push("Loki revela sua verdadeira forma!", "death");
+        }
+      }
+      // Ghost King phase 1: override each tick — ethereal unless actively haunting
       if (enemy.kind === "ghost_king" && enemy.phase === 1) {
         enemy.invulnerableFor = enemy.specialCooldown === 0 ? 1.0 : 0;
-      } else if (enemy.invulnerableFor > 0) {
-        enemy.invulnerableFor = Math.max(0, enemy.invulnerableFor - dt);
       }
       const BOSS_KINDS_COOLDOWN = new Set([
         "lich", "dragon", "necromancer", "goblin_king", "orc_king", "troll_king", "ghost_king",
         "nian", "nine_tail_fox", "jiangshi", "kun", "sun_wukong",
         "goblin", "orc", "troll", "skeleton", "archer", "ghost",
+        "viking", "valkyrie", "ice_jotun", "fenrir_wolf",
+        "midgard_serpente", "thor", "loki",
       ]);
       if (BOSS_KINDS_COOLDOWN.has(enemy.kind) && enemy.specialCooldown > 0) {
         enemy.specialCooldown--;
@@ -531,13 +593,44 @@ export class EnemyAI {
           enemy.renderPos.x = pos.x;
           enemy.renderPos.y = pos.y;
           enemy.specialCooldown = enemy.kind === "sun_wukong" ? SUN_WUKONG_SPECIAL_COOLDOWN : LICH_SPECIAL_COOLDOWN;
-          const label = ENEMY_LABEL[enemy.kind] ?? enemy.kind;
+          const label = enemy.label;
           ctx.log.push(`${label} se teleporta!`, "death");
           ctx.spawnParticles(
             pos.x * TILE_SIZE + TILE_SIZE / 2, pos.y * TILE_SIZE + TILE_SIZE / 2,
             0x9c64f0, 12, 400,
           );
         }
+      } else if (action.kind === "shadow_teleport") {
+        // Lich Shadow: instant blink adjacent to player, no telegraph
+        teleportLich(enemy, ctx);
+        enemy.specialCooldown = Math.max(1, LICH_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
+        ctx.log.push("A Sombra pisca instantaneamente!", "death");
+        ctx.spawnParticles(
+          enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2, enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2,
+          0x6600cc, 16, 350,
+        );
+      } else if (action.kind === "double_breath") {
+        // Dragon Shadow: two breath attacks in sequence (second fires 0.35s after first)
+        const pts = buildBreathConeTiles(enemy.gridPos, action.target);
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: pts,
+          elapsed: 0,
+          duration: ATTACK_TELEGRAPH_S,
+          isRanged: false,
+          kind: "breath",
+        });
+        ctx.pendingAttacks.push({
+          attacker: enemy,
+          targetTiles: pts,
+          elapsed: -0.35,
+          startDelay: 0.35,
+          duration: ATTACK_TELEGRAPH_S,
+          isRanged: false,
+          kind: "breath",
+        });
+        enemy.specialCooldown = Math.max(2, DRAGON_SPECIAL_COOLDOWN - Math.floor(ctx.depth / 10));
+        ctx.log.push("A Sombra do Dragão solta dois jatos de fogo!", "death");
       } else if (action.kind === "eight_dir") {
         ctx.pendingAttacks.push({
           attacker: enemy,
@@ -832,6 +925,54 @@ export class EnemyAI {
         resolveAbyssalPull(enemy, ctx);
       } else if (action.kind === "tidal_apocalypse") {
         resolveTidalApocalypse(enemy, ctx);
+      // ── nordic enemies ────────────────────────────────────────────
+      } else if (action.kind === "shield_bash") {
+        resolveShieldBash(enemy, action.target, ctx);
+      } else if (action.kind === "frenzy_strike") {
+        resolveFrenzyStrike(enemy, action.target, ctx);
+      } else if (action.kind === "spear_throw") {
+        resolveSpearThrow(enemy, action.target, ctx);
+      } else if (action.kind === "ice_slam") {
+        resolveIceSlam(enemy, action.radius, ctx);
+      } else if (action.kind === "pack_howl") {
+        resolvePackHowl(enemy, ctx);
+      // ── midgard serpente ──────────────────────────────────────────
+      } else if (action.kind === "serpent_wave") {
+        resolveSerpentWave(enemy, action.dir, ctx);
+      } else if (action.kind === "poison_border") {
+        resolvePoisonBorder(enemy, ctx);
+      } else if (action.kind === "serpent_tail") {
+        resolveSerpentTail(enemy, action.target, ctx);
+      } else if (action.kind === "serpent_coil") {
+        resolveSerpentCoil(enemy, ctx);
+      } else if (action.kind === "venom_storm") {
+        resolveVenomStorm(enemy, action.radius, ctx);
+      // ── thor ──────────────────────────────────────────────────────
+      } else if (action.kind === "hammer_throw") {
+        resolveHammerThrow(enemy, action.target, ctx);
+      } else if (action.kind === "lightning_strike") {
+        resolveLightningStrike(enemy, action.target, ctx);
+      } else if (action.kind === "chain_lightning") {
+        resolveChainLightning(enemy, action.target, ctx);
+      } else if (action.kind === "summon_valkyries") {
+        resolveSummonValkyries(enemy, ctx, this.scene);
+      } else if (action.kind === "storm_form") {
+        resolveStormForm(enemy, ctx);
+      } else if (action.kind === "mjolnir_spin") {
+        resolveMjolnirSpin(enemy, action.radius, ctx);
+      // ── loki ──────────────────────────────────────────────────────
+      } else if (action.kind === "spawn_loki_clones") {
+        resolveSpawnLokiClones(enemy, ctx, this.scene);
+      } else if (action.kind === "loki_swap") {
+        resolveLokiSwap(enemy, ctx);
+      } else if (action.kind === "control_hex") {
+        resolveControlHex(enemy, ctx);
+      } else if (action.kind === "illusion_attack") {
+        resolveIllusionAttack(enemy, action.target, ctx);
+      } else if (action.kind === "chaos_field") {
+        resolveChaosField(enemy, action.radius, ctx, this.scene);
+      } else if (action.kind === "true_form") {
+        resolveTrueForm(enemy, ctx);
       }
     }
 
@@ -857,6 +998,7 @@ export class EnemyAI {
           phylacterySpawned: enemy.phylacterySpawned,
           nearbyFree: (x, y) => nearbyFreeForSummon(x, y, this.ctx),
           teleportTarget: () => lichTeleportTarget(this.ctx),
+          isShadow: enemy.isShadow,
         });
       case "goblin":
         return decideGoblinBehavior({ ...baseCtx, specialCooldown: enemy.specialCooldown });
@@ -868,7 +1010,7 @@ export class EnemyAI {
         return decideSkeleton({ ...baseCtx, specialCooldown: enemy.specialCooldown });
       case "archer":
         return decideArcher({ ...baseCtx, specialCooldown: enemy.specialCooldown });
-      case "dragon":        return decideDragon(bossCtx);
+      case "dragon":        return decideDragon({ ...bossCtx, isShadow: enemy.isShadow });
       case "ghost_king":
         return decideGhostKing({
           ...bossCtx,
@@ -946,6 +1088,41 @@ export class EnemyAI {
           nearbyFree: (x, y) => nearbyFreeForSummon(x, y, this.ctx),
           teleportTarget: () => lichTeleportTarget(this.ctx),
         });
+      // nordic enemies
+      case "viking":
+        return decideViking({
+          ...baseCtx,
+          specialCooldown: enemy.specialCooldown,
+          hp: enemy.stats.hp,
+          maxHp: enemy.stats.maxHp,
+        });
+      case "valkyrie":
+        return decideValkyrie({ ...baseCtx, specialCooldown: enemy.specialCooldown });
+      case "ice_jotun":
+        return decideIceJotun({ ...baseCtx, specialCooldown: enemy.specialCooldown });
+      case "fenrir_wolf": {
+        const nearbyWolves = this.ctx.enemies.filter(
+          e => !e.isDead && e.kind === "fenrir_wolf" && e !== enemy &&
+          manhattan(e.gridPos, enemy.gridPos) <= 3,
+        ).length;
+        return decideFenrirWolf({ ...baseCtx, specialCooldown: enemy.specialCooldown, nearbyWolves });
+      }
+      case "undead_berserker":
+        return decideGoblin(baseCtx);
+      // nordic bosses
+      case "midgard_serpente":
+        return decideMidgardSerpente({
+          ...bossCtx,
+          serpentPoisonActive: enemy.serpentPoisonActive,
+        });
+      case "thor":
+        return decideThor({ ...bossCtx, thorStormActive: enemy.thorStormActive });
+      case "loki":
+        return decideLoki({
+          ...bossCtx,
+          lokiClonesSpawned: enemy.lokiClonesSpawned,
+          lokiSwapsUsed: enemy.lokiSwapsUsed,
+        });
       default: return decideGoblin(baseCtx);
     }
   }
@@ -955,42 +1132,55 @@ export class EnemyAI {
     if (enemy.kind === "lich") {
       if (enemy.phase === 3) cd = LICH_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = LICH_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "dragon") {
       if (enemy.phase === 3) cd = DRAGON_PHASE3_COOLDOWN_S;
       else cd = DRAGON_AGGRO_COOLDOWN_S;
     } else if (enemy.kind === "goblin_king") {
       if (enemy.phase === 3) cd = GOBLIN_KING_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = GOBLIN_KING_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "orc_king") {
       if (enemy.phase === 3) cd = ORC_KING_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = ORC_KING_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "troll_king") {
       if (enemy.phase === 3) cd = TROLL_KING_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = TROLL_KING_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "ghost_king") {
       if (enemy.phase === 3) cd = GHOST_KING_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = GHOST_KING_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "sun_wukong") {
       if (enemy.phase === 3) cd = SUN_WUKONG_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = SUN_WUKONG_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "jiangshi") {
       if (enemy.phase === 3) cd = JIANGSHI_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = JIANGSHI_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
     } else if (enemy.kind === "kun") {
       if (enemy.phase === 3) cd = KUN_PHASE3_COOLDOWN_S;
       else if (enemy.phase === 2) cd = KUN_PHASE2_COOLDOWN_S;
-      else cd = ENEMY_COOLDOWN_S[enemy.kind];
+      else cd = enemy.cooldownSec;
+    } else if (enemy.kind === "midgard_serpente") {
+      if (enemy.phase === 3) cd = MIDGARD_SERPENTE_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = MIDGARD_SERPENTE_PHASE2_COOLDOWN_S;
+      else cd = enemy.cooldownSec;
+    } else if (enemy.kind === "thor") {
+      if (enemy.phase === 3) cd = THOR_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = THOR_PHASE2_COOLDOWN_S;
+      else cd = enemy.cooldownSec;
+    } else if (enemy.kind === "loki") {
+      if (enemy.phase === 3) cd = LOKI_PHASE3_COOLDOWN_S;
+      else if (enemy.phase === 2) cd = LOKI_PHASE2_COOLDOWN_S;
+      else cd = enemy.cooldownSec;
     } else {
-      cd = ENEMY_COOLDOWN_S[enemy.kind];
+      cd = enemy.cooldownSec;
     }
-    return enemy.eliteModifier === "veloz" ? cd * 0.7 : cd;
+    const mult = enemy.isShadow ? 0.8 : (enemy.eliteModifier === "veloz" ? 0.7 : 1.0);
+    return cd * mult;
   }
 
   private enemyCanSeePlayer(enemy: Enemy): boolean {
@@ -1005,11 +1195,7 @@ export class EnemyAI {
 
   private patrolEnemy(enemy: Enemy): void {
     const ctx = this.ctx;
-    const BOSS_KINDS = new Set([
-      "lich", "dragon", "necromancer", "goblin_king", "orc_king", "troll_king", "ghost_king",
-      "sun_wukong", "jiangshi", "kun",
-    ]);
-    if (BOSS_KINDS.has(enemy.kind)) return;
+    if (BOSS_CYCLE_KINDS.has(enemy.kind) || enemy.isShadow) return;
     const room = ctx.floor.rooms.find(r => roomContains(r, enemy.gridPos.x, enemy.gridPos.y));
     if (!room) return;
     const dirs = [[1,0],[-1,0],[0,1],[0,-1]] as const;

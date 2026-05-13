@@ -34,6 +34,15 @@ const UPGRADE_ICON_TEX: Record<UpgradeId, string> = {
   enemy_slow: TEX.UPGRADE_TIME,
 };
 
+const UNLOCK_ICON_TEX: Record<UnlockId, string> = {
+  unlock_parry:         TEX.CHAIN,
+  unlock_kite_range:    TEX.BOW,
+  unlock_combo_cap:     TEX.ARTIFACT_ATK,
+  unlock_shadow_turns:  TEX.DAGGER,
+  unlock_relic_shop:    TEX.RELIC_BLOOD_AMULET,
+  unlock_portal_early:  TEX.ARTIFACT_DEF,
+};
+
 type SlotKind = { type: "upgrade"; id: UpgradeId } | { type: "unlock"; id: UnlockId };
 
 const ALL_SLOTS: SlotKind[] = [
@@ -55,6 +64,7 @@ export class UpgradeShopScene extends Phaser.Scene {
   private upgradeRows: Phaser.GameObjects.Text[] = [];
   private unlockRows:  Phaser.GameObjects.Text[] = [];
   private iconGOs: Phaser.GameObjects.Image[] = [];
+  private unlockIconGOs: Phaser.GameObjects.Image[] = [];
   private killsText!:  Phaser.GameObjects.Text;
   private detailText!: Phaser.GameObjects.Text;
 
@@ -105,8 +115,12 @@ export class UpgradeShopScene extends Phaser.Scene {
       fontSize: "11px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.DARK_GRAY,
     }).setOrigin(0, 0.5);
 
-    UNLOCK_ORDER.forEach((_, i) => {
+    UNLOCK_ORDER.forEach((id, i) => {
       const rowY = SECTION2_Y + i * LINE_H;
+      const icon = this.add.image(20, rowY + LINE_H / 2, UNLOCK_ICON_TEX[id])
+        .setDisplaySize(22, 22)
+        .setOrigin(0.5, 0.5);
+      this.unlockIconGOs.push(icon);
       const t = this.add.text(44, rowY, "", {
         fontSize: "14px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.MID_GRAY,
         wordWrap: { width: GAME_WIDTH - 56 },

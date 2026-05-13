@@ -3,7 +3,6 @@ import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
 import {
   DRAGON_FIRE_DAMAGE, DRAGON_FIRE_SECONDS, DRAGON_FIRE_TICK_S,
-  ENEMY_RECOVERY_S,
   LICH_CURSE_SLOW_TURNS,
   PROJ_MIN_S, PROJ_SIZE_PX, PROJ_SPEED_TILES,
 } from "../config/gameConstants";
@@ -35,6 +34,7 @@ export interface EffectsSystemContext {
   isDescending: () => boolean;
   isOverlayOpen: () => boolean;
   onPlayerDamaged?: () => void;
+  extraFireDamage?: () => number;
 }
 
 export class EffectsSystem {
@@ -86,6 +86,27 @@ export class EffectsSystem {
     em.setDepth(25);
     em.explode(count);
     this.scene.time.delayedCall(lifespan + 100, () => em.destroy());
+  }
+
+  spawnDamageNumber(wx: number, wy: number, damage: number, isCrit: boolean): void {
+    const fontSize = Math.min(42, Math.round(14 + damage * 0.3));
+    const color = isCrit ? "#ffdd00" : "#ffffff";
+    const text = this.scene.add.text(wx, wy, `${damage}`, {
+      fontSize: `${fontSize}px`,
+      fontFamily: "monospace",
+      fontStyle: isCrit ? "bold" : "normal",
+      color,
+      stroke: "#000000",
+      strokeThickness: 3,
+    }).setOrigin(0.5, 1).setDepth(30).setScrollFactor(1);
+    this.scene.tweens.add({
+      targets: text,
+      y: wy - 28,
+      alpha: 0,
+      duration: 700,
+      ease: "Cubic.easeOut",
+      onComplete: () => text.destroy(),
+    });
   }
 
   spawnMeleeSlash(x: number, y: number): void {
@@ -154,7 +175,7 @@ export class EffectsSystem {
 
       if (pa.elapsed >= pa.duration) {
         if (!pa.attacker.isDead) {
-          pa.attacker.recoveryCooldown = ENEMY_RECOVERY_S[pa.attacker.kind];
+          pa.attacker.recoveryCooldown = pa.attacker.recoverySec;
           if (pa.kind === "breath") {
             this.ctx.log.push("O Dragão solta fogo!", "death");
             this.ctx.sounds.playBreath();
@@ -391,7 +412,7 @@ export class EffectsSystem {
           const target = this.ctx.actorAt(proj.targetTile.x, proj.targetTile.y);
           if (target && target !== proj.attacker) {
             this.ctx.performAttack(proj.attacker, target);
-            proj.attacker.recoveryCooldown = ENEMY_RECOVERY_S[proj.attacker.kind];
+            proj.attacker.recoveryCooldown = proj.attacker.recoverySec;
             if (this.ctx.player.isDead) this.ctx.scheduleGameOver();
           }
         }
@@ -415,7 +436,8 @@ export class EffectsSystem {
         const target = this.ctx.actorAt(fire.x, fire.y);
         if (target) {
           if (target === this.ctx.player) {
-            const dealt = this.ctx.absorbPlayerTempHp(DRAGON_FIRE_DAMAGE);
+            const fireBonus = this.ctx.extraFireDamage?.() ?? 0;
+            const dealt = this.ctx.absorbPlayerTempHp(DRAGON_FIRE_DAMAGE + fireBonus);
             this.ctx.player.stats.hp -= dealt;
             if (dealt > 0) this.ctx.onPlayerDamaged?.();
             this.ctx.log.push(`Fogo causa ${dealt} dano.`, "death");

@@ -3,24 +3,29 @@ import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
 import type { Actor } from "../entities/Actor";
 import { Enemy, type EnemyKind } from "../entities/Enemy";
+
+const BONE_KINDS = new Set<EnemyKind>(["skeleton","skeleton_triple","skeleton_reaper","lich","ghost","ghost_king","necromancer","undead_berserker"]);
+const METAL_KINDS = new Set<EnemyKind>(["orc_king","goblin_king","troll_king","thor","viking","valkyrie","midgard_serpente","loki"]);
 import {
   ARMOR_KINDS, BOOTS_KINDS, HELMET_KINDS, helmetCritReduction,
   isPotionKind, itemDisplayName, makeItem, MELEE_KINDS,
   rollPotionQuantity, TIER_TINT,
   type Item, type ItemKind,
 } from "../entities/Item";
-import { rollLoot, rollRelicLoot, rollTier } from "../entities/loot";
+import { rollLoot, rollRelicLoot, rollShadowItemLoot, rollTier } from "../entities/loot";
 import type { Player } from "../entities/Player";
 import { addXp, type PlayerProgress } from "../entities/PlayerProgress";
 import { resolveAttack, type AttackResult } from "../systems/CombatSystem";
+import { BOSS_CYCLE_KINDS } from "../entities/spawnBoss";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
 import type { Rng } from "../utils/rng";
 import {
+  BLESSING_ARCANE_MULT,
   CADENCE_ATK_BONUS, CADENCE_RHYTHM_TURNS,
   ELITE_EXPLOSION_DMG,
-  ENEMY_CRIT_BONUS_MULT, ENEMY_CRIT_CHANCE, ENEMY_LABEL,
-  ENEMY_PARTICLE_COLOR, IAIJUTSU_DAMAGE_MULT, KILL_ZOOM_MS, KILL_ZOOM_SCALE, MELEE_HIT_TINT_MS,
+  ENEMY_CRIT_BONUS_MULT, ENEMY_CRIT_CHANCE,
+  IAIJUTSU_DAMAGE_MULT, KILL_ZOOM_MS, KILL_ZOOM_SCALE, MELEE_HIT_TINT_MS,
   PLAYER_CRIT_BONUS_MULT, SHAKE_BOSS_INT, SHAKE_BOSS_MS, SHAKE_INT, SHAKE_MS,
 } from "../config/gameConstants";
 import { ITEM_TEX_MAP } from "./texMaps";
@@ -44,6 +49,7 @@ export interface CombatManagerContext {
   meta:         MetaData;
   addItem:      (item: Item) => void;
   spawnParticles: (wx: number, wy: number, color: number, count: number, life: number) => void;
+  spawnDamageNumber?: (wx: number, wy: number, damage: number, isCrit: boolean) => void;
   revealExit:   () => void;
   addCorpse:    (x: number, y: number, kind: EnemyKind) => void;
   animator?:    CharacterAnimator;
@@ -54,8 +60,9 @@ export interface CombatManagerContext {
   getIaidoReady?: () => boolean;
   consumeIaido?: () => void;
   getComboMultiplier?: () => number;
+  isWall?: (x: number, y: number) => boolean;
   scheduleGameOver?: () => void;
-  onKill?: (info: { isElite: boolean; isRanged: boolean }) => void;
+  onKill?: (info: { isElite: boolean; isRanged: boolean; isShadow: boolean }) => void;
   onPlayerDamaged?: () => void;
   onLichDeath?: () => boolean;
 }
@@ -64,6 +71,7 @@ export class CombatManager {
   private lastBardoAttackTurn = -999;
   private cadenceBonusReady   = false;
   private lastAttackWasProjectile = false;
+  private lastHitWasCrit = false;
 
   constructor(
     private scene: Phaser.Scene,
@@ -72,14 +80,20 @@ export class CombatManager {
 
   performAttack(attacker: Actor, defender: Actor, opts: { isProjectile?: boolean } = {}): void {
     this.lastAttackWasProjectile = opts.isProjectile ?? false;
+    this.lastHitWasCrit = false;
     const { player, sounds, enemyGOs, playerGO, spawnParticles, log, animator } = this.ctx;
     if (defender instanceof Enemy && defender.invulnerableFor > 0) {
-      log.push(`${ENEMY_LABEL[defender.kind]} está invulnerável!`, "info");
+      log.push(`${defender.label} está invulnerável!`, "info");
+      return;
+    }
+    // I-frames: player rolling is invulnerable
+    if (defender === player && player.rollInvulnerableFor > 0) {
+      log.push("Roll! Esquivou!", "good");
       return;
     }
     // Elite Blindado: immune to projectile attacks
     if (opts.isProjectile && defender instanceof Enemy && defender.eliteModifier === "blindado") {
-      log.push(`${ENEMY_LABEL[defender.kind]} ELITE é imune a projéteis!`, "info");
+      log.push(`${defender.label} ELITE é imune a projéteis!`, "info");
       return;
     }
     if (attacker === player) sounds.playSwing();
@@ -96,20 +110,55 @@ export class CombatManager {
       this.applyIaijutsu(result, defender as Enemy);
       this.applyComboBonus(result, defender as Enemy);
       this.applyCadenceBonus(result, defender as Enemy);
+      if (opts.isProjectile && this.ctx.progress.floorBlessing === "arcane" && result.dealt > 0) {
+        result.dealt = Math.ceil(result.dealt * BLESSING_ARCANE_MULT);
+      }
     }
     this.logAttack(result);
 
     if (result.dealt > 0) {
-      sounds.playHit();
+      if (defender instanceof Enemy) {
+        if (BONE_KINDS.has(defender.kind))       sounds.playHitBone();
+        else if (METAL_KINDS.has(defender.kind)) sounds.playHitMetal();
+        else                                      sounds.playHitFlesh();
+      } else {
+        sounds.playHit();
+      }
       if (defender === player) this.ctx.onPlayerDamaged?.();
       const atkGO = attacker === player ? playerGO : enemyGOs.get(attacker as Enemy);
       if (atkGO) animator?.playAttack(atkGO);
+      // Hit feedback: shake + damage number when player hits enemy
+      if (attacker === player && defender !== player) {
+        this.scene.cameras.main.shake(100, 0.0025);
+        const defEnemy = defender as Enemy;
+        const wx = defEnemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2;
+        const wy = defEnemy.gridPos.y * TILE_SIZE;
+        this.ctx.spawnDamageNumber?.(wx, wy, result.dealt, this.lastHitWasCrit);
+        if (!opts.isProjectile) {
+          const kdx = Math.sign(defEnemy.gridPos.x - player.gridPos.x);
+          const kdy = Math.sign(defEnemy.gridPos.y - player.gridPos.y);
+          if (kdx !== 0 || kdy !== 0) {
+            defEnemy.renderPos.x += kdx * 0.5;
+            defEnemy.renderPos.y += kdy * 0.5;
+            const wallX = defEnemy.gridPos.x + kdx;
+            const wallY = defEnemy.gridPos.y + kdy;
+            if (this.ctx.isWall?.(wallX, wallY)) {
+              defEnemy.staggerFor = 0.4;
+              const go = enemyGOs.get(defEnemy);
+              if (go) {
+                go.setTint(0xffffff);
+                this.scene.time.delayedCall(150, () => {
+                  if (!go.active) return;
+                  if (defEnemy.elite) go.setTint(0xFFD700);
+                  else go.clearTint();
+                });
+              }
+            }
+          }
+        }
+      }
       if (defender === player) {
-        const BOSS_KINDS = new Set([
-          "lich", "dragon", "goblin_king", "orc_king", "troll_king", "ghost_king",
-          "sun_wukong", "jiangshi", "kun",
-        ]);
-        const isBoss = BOSS_KINDS.has((attacker as Enemy).kind);
+        const isBoss = BOSS_CYCLE_KINDS.has((attacker as Enemy).kind) || (attacker as Enemy).isShadow;
         this.scene.cameras.main.shake(
           isBoss ? SHAKE_BOSS_MS : SHAKE_MS,
           isBoss ? SHAKE_BOSS_INT : SHAKE_INT,
@@ -204,7 +253,7 @@ export class CombatManager {
       return;
     }
     progress.kills += 1;
-    this.ctx.onKill?.({ isElite: enemy.elite ?? false, isRanged: this.lastAttackWasProjectile });
+    this.ctx.onKill?.({ isElite: enemy.elite ?? false, isRanged: this.lastAttackWasProjectile, isShadow: enemy.isShadow ?? false });
     const goldMult = (enemy.elite ? 2 : 1) * enemy.goldMultiplier;
     progress.gold  += Math.ceil(enemy.xpValue / 2 * progress.goldMult * goldMult);
     addLifetimeKill(this.ctx.meta);
@@ -247,7 +296,7 @@ export class CombatManager {
     spawnParticles(
       enemy.gridPos.x * TILE_SIZE + TILE_SIZE / 2,
       enemy.gridPos.y * TILE_SIZE + TILE_SIZE / 2,
-      ENEMY_PARTICLE_COLOR[enemy.kind], 14, 400,
+      enemy.particleColor, 14, 400,
     );
     const go = enemyGOs.get(enemy);
     if (go) {
@@ -270,8 +319,31 @@ export class CombatManager {
     });
     sounds.playDeath();
     if (enemy.eliteModifier === "explosivo") this.resolveEliteExplosion(enemy);
-    const BOSS_KINDS = new Set(["lich", "dragon", "goblin_king", "orc_king", "troll_king", "ghost_king", "sun_wukong", "jiangshi", "kun"]);
-    if (BOSS_KINDS.has(enemy.kind)) {
+
+    // Blood portal mini-boss: guaranteed relic
+    if (enemy.isBloodPortalBoss) {
+      log.push("Portal de Sangue derrotado! Relíquia garantida!", "good");
+      const bpRelic = rollRelicLoot(lootRng) ?? rollRelicLoot(lootRng);
+      if (bpRelic) this.spawnLootDrop(enemy.gridPos.x, enemy.gridPos.y, bpRelic);
+    }
+
+    // Shadow boss: extra rewards + no exit reveal (shadow doesn't guard exit)
+    if (enemy.isShadow) {
+      log.push("Sombra derrotada! Recompensa especial!", "good");
+      progress.gold += Math.ceil(enemy.xpValue * 3 * progress.goldMult);
+      const relicDrop = rollRelicLoot(lootRng) ?? rollRelicLoot(lootRng); // guaranteed relic
+      if (relicDrop) this.spawnLootDrop(enemy.gridPos.x, enemy.gridPos.y - 1, relicDrop);
+      const itemDrop = rollShadowItemLoot(lootRng);
+      this.spawnLootDrop(enemy.gridPos.x, enemy.gridPos.y + 1, itemDrop, rollTier(depth + 4, lootRng));
+    }
+
+    if (BOSS_CYCLE_KINDS.has(enemy.kind) && !enemy.isShadow) {
+      if (!progress.defeatedBossDepths.includes(depth)) {
+        progress.defeatedBossDepths.push(depth);
+      }
+      if (!progress.defeatedBossKinds.includes(enemy.kind)) {
+        progress.defeatedBossKinds.push(enemy.kind);
+      }
       revealExit();
       const relicDrop = rollRelicLoot(lootRng);
       if (relicDrop) {
@@ -368,6 +440,7 @@ export class CombatManager {
       result.dealt += extra;
       result.defenderHpAfter = defender.stats.hp;
       result.killed = defender.stats.hp <= 0;
+      this.lastHitWasCrit = true;
       log.push("Concentração: golpe crítico garantido!", "good");
       return;
     }
@@ -381,6 +454,7 @@ export class CombatManager {
     result.dealt += extra;
     result.defenderHpAfter = defender.stats.hp;
     result.killed = defender.stats.hp <= 0;
+    this.lastHitWasCrit = true;
     log.push("Golpe crítico!", "good");
   }
 
@@ -423,8 +497,8 @@ export class CombatManager {
 
   private logAttack(r: AttackResult): void {
     const { player, log } = this.ctx;
-    const a = r.attacker === player ? "Você" : (ENEMY_LABEL[(r.attacker as Enemy).kind] ?? "inimigo");
-    const d = r.defender === player ? "você" : (ENEMY_LABEL[(r.defender as Enemy).kind] ?? "inimigo");
+    const a = r.attacker === player ? "Você" : (r.attacker as Enemy).label;
+    const d = r.defender === player ? "você" : (r.defender as Enemy).label;
     log.push(`${a} atinge ${d} (${r.dealt}).`, "combat");
     if (r.killed) {
       log.push(
@@ -486,7 +560,7 @@ export class CombatManager {
   private resolveEliteExplosion(enemy: Enemy): void {
     const { enemies, player, log, sounds, spawnParticles } = this.ctx;
     const { x, y } = enemy.gridPos;
-    log.push(`Elite ${ENEMY_LABEL[enemy.kind]} EXPLODE!`, "death");
+    log.push(`Elite ${enemy.label} EXPLODE!`, "death");
     spawnParticles(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, 0xFF4500, 20, 500);
     if (Math.abs(player.gridPos.x - x) <= 1 && Math.abs(player.gridPos.y - y) <= 1) {
       player.stats.hp = Math.max(0, player.stats.hp - ELITE_EXPLOSION_DMG);

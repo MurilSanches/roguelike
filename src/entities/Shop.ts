@@ -1,7 +1,10 @@
 import type { ArmorKind, BootsKind, HelmetKind, ItemKind, MeleeKind, RelicKind } from "./Item";
-import { ARMOR_KINDS, BOOTS_KINDS, HELMET_KINDS, MELEE_KINDS, RELIC_KINDS } from "./Item";
+import { ARMOR_KINDS, BOOTS_KINDS, HELMET_KINDS, MELEE_KINDS, RELIC_KINDS, SHOP_PRICES } from "./Item";
 import type { Rng } from "../utils/rng";
 import { rollTier } from "./loot";
+
+export type { } from "./Item"; // re-export nothing, SHOP_PRICES lives in Item now
+export { SHOP_PRICES } from "./Item";
 
 export interface ShopItem {
   kind: ItemKind;
@@ -9,39 +12,6 @@ export interface ShopItem {
   price: number;
   quantity: number;
 }
-
-export const SHOP_PRICES: Record<ItemKind, number> = {
-  potion_hp:     6,
-  potion_fury:   8,
-  potion_tank:   8,
-  potion_shield: 9,
-  potion_agility: 9,
-  arrow_fire:    10,
-  arrow_poison:  10,
-  dagger:        12,
-  bow:           18,
-  sword:         22,
-  leather_armor: 15,
-  chain_mail:    25,
-  iron_helmet:   18,
-  swift_boots:   20,
-  artifact_atk:  50,
-  artifact_def:  50,
-  artifact_hp:   50,
-  relic_blood_amulet:        0,
-  relic_wind_ring:           0,
-  relic_thorn_shield:        0,
-  relic_predator_eye:        0,
-  relic_lead_sole:           0,
-  relic_assassin_cloak:      0,
-  relic_stone_heart:         0,
-  relic_resurrection_amulet: 0,
-  quest_crown:      0,
-  quest_soul_blade: 0,
-  quest_tome:       0,
-  quest_ward_rune:  0,
-  quest_compass:    0,
-};
 
 const SHOP_EQUIP = new Set<ItemKind>([
   ...(MELEE_KINDS as readonly MeleeKind[]),

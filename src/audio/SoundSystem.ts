@@ -46,6 +46,21 @@ export class SoundSystem {
     this.tone(90, 0.06, "sine", 0.18);
   }
 
+  playHitFlesh(): void {
+    this.noise(0.04, 0.12);
+    this.tone(80, 0.07, "sine", 0.16);
+  }
+
+  playHitMetal(): void {
+    this.tone(1200, 0.06, "square", 0.10);
+    this.tone(800,  0.10, "triangle", 0.12);
+  }
+
+  playHitBone(): void {
+    this.noise(0.02, 0.06);
+    this.tone(320, 0.04, "square", 0.12);
+  }
+
   playDeath(): void {
     this.sweep(340, 40, 0.35, "sawtooth", 0.26);
   }

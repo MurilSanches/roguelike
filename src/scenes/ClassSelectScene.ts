@@ -6,6 +6,16 @@ import { CLASS_DEFS, CLASS_ORDER, type ClassId } from "../entities/PlayerClass";
 import { createProgress } from "../entities/PlayerProgress";
 import { applyMetaToProgress, loadMeta } from "../systems/MetaProgress";
 import { loadRun } from "../systems/SaveSystem";
+import { TEX } from "../config/texKeys";
+
+const CLASS_ICON_TEX: Record<ClassId, string> = {
+  guerreiro:  TEX.SWORD,
+  arqueiro:   TEX.BOW,
+  mago:       TEX.ARTIFACT_ATK,
+  samurai:    TEX.SWORD,
+  bardo:      TEX.DAGGER,
+  bandoleiro: TEX.ARROW_POISON,
+};
 
 export interface ClassSelectData {
   seed?: number;
@@ -15,6 +25,7 @@ export interface ClassSelectData {
 export class ClassSelectScene extends Phaser.Scene {
   private selectedIdx = 0;
   private cards: Phaser.GameObjects.Text[] = [];
+  private classIcons: Phaser.GameObjects.Image[] = [];
   private detailName!: Phaser.GameObjects.Text;
   private detailDesc!: Phaser.GameObjects.Text;
   private detailStats!: Phaser.GameObjects.Text;
@@ -36,7 +47,12 @@ export class ClassSelectScene extends Phaser.Scene {
     if (this.continuing) {
       const save = loadRun();
       if (save) {
-        this.scene.start("GameScene", { seed: save.seed, depth: save.depth, progress: save.progress });
+        this.scene.start("GameScene", {
+          seed: save.seed,
+          depth: save.depth,
+          progress: save.progress,
+          floorPlan: save.floorPlan,
+        });
       } else {
         this.scene.start("TitleScene");
       }
@@ -63,6 +79,11 @@ export class ClassSelectScene extends Phaser.Scene {
 
     CLASS_ORDER.forEach((id, i) => {
       const cls = CLASS_DEFS[id];
+      const icon = this.add.image(listX - 16, listStartY + i * lineH, CLASS_ICON_TEX[id])
+        .setDisplaySize(20, 20)
+        .setOrigin(0.5, 0.5)
+        .setAlpha(0.5);
+      this.classIcons.push(icon);
       const t = this.add.text(listX, listStartY + i * lineH, cls.name, {
         fontSize: "17px",
         fontFamily: FONT_FAMILY,
@@ -119,6 +140,9 @@ export class ClassSelectScene extends Phaser.Scene {
     this.cards.forEach((t, i) => {
       t.setColor(i === this.selectedIdx ? TEXT_COLOR.GOLD : TEXT_COLOR.MID_GRAY);
       t.setText((i === this.selectedIdx ? "▶ " : "  ") + CLASS_DEFS[CLASS_ORDER[i]!]!.name);
+    });
+    this.classIcons.forEach((icon, i) => {
+      icon.setAlpha(i === this.selectedIdx ? 1.0 : 0.4);
     });
 
     this.portrait.setTexture(`_class_${id}`, 0).setDisplaySize(110, 110);

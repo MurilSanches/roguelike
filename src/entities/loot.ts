@@ -1,8 +1,7 @@
 import type { Rng } from "../utils/rng";
-import type { EnemyKind } from "./Enemy";
+import { ENEMY_CONFIGS, type EnemyKind } from "./Enemy";
 import { RELIC_KINDS, type ItemKind, type RelicKind } from "./Item";
 
-// Weights per tier: Bronze most common, Obsidiana rarest
 const TIER_WEIGHTS = [50, 25, 15, 7, 3] as const;
 
 export const rollTier = (depth: number, rng: Rng): number => {
@@ -17,46 +16,20 @@ export const rollTier = (depth: number, rng: Rng): number => {
   return maxTier;
 };
 
-interface LootTable {
-  chance: number;
-  pool: readonly ItemKind[];
-}
-
-const LOOT_TABLES: Record<EnemyKind, LootTable> = {
-  goblin:          { chance: 0.20, pool: ["potion_hp", "potion_agility"] },
-  orc:             { chance: 0.30, pool: ["potion_hp", "potion_fury", "sword", "iron_helmet"] },
-  skeleton:        { chance: 0.30, pool: ["potion_hp", "potion_agility", "dagger", "arrow_fire", "arrow_poison"] },
-  troll:           { chance: 0.35, pool: ["potion_hp", "potion_tank", "potion_shield", "leather_armor", "chain_mail", "swift_boots"] },
-  lich:            { chance: 1.00, pool: ["sword", "chain_mail", "iron_helmet", "arrow_poison"] },
-  dragon:          { chance: 1.00, pool: ["chain_mail", "sword", "swift_boots", "arrow_fire"] },
-  archer:          { chance: 0.25, pool: ["potion_hp", "potion_agility", "arrow_fire", "arrow_poison"] },
-  ghost:           { chance: 0.20, pool: ["potion_hp", "potion_shield"] },
-  skeleton_triple: { chance: 0.30, pool: ["potion_hp", "arrow_fire", "arrow_poison", "dagger"] },
-  skeleton_reaper: { chance: 0.35, pool: ["potion_hp", "potion_fury", "sword", "dagger"] },
-  necromancer:     { chance: 0.40, pool: ["potion_hp", "potion_tank", "iron_helmet", "chain_mail"] },
-  goblin_king:     { chance: 1.00, pool: ["potion_hp", "potion_fury", "potion_agility", "dagger"] },
-  orc_king:        { chance: 1.00, pool: ["potion_hp", "potion_tank", "chain_mail", "sword"] },
-  troll_king:      { chance: 1.00, pool: ["potion_hp", "potion_shield", "chain_mail", "iron_helmet"] },
-  ghost_king:      { chance: 1.00, pool: ["potion_hp", "potion_agility", "swift_boots", "artifact_def"] },
-  long:            { chance: 0.30, pool: ["potion_hp", "potion_fury", "sword", "chain_mail"] },
-  fenghuang:       { chance: 0.35, pool: ["potion_hp", "potion_shield", "arrow_fire", "iron_helmet"] },
-  qilin:           { chance: 0.35, pool: ["potion_hp", "potion_agility", "chain_mail", "swift_boots"] },
-  pixiu:           { chance: 0.25, pool: ["potion_hp", "potion_fury", "dagger"] },
-  nine_tail_fox:   { chance: 0.25, pool: ["potion_hp", "potion_agility", "arrow_poison"] },
-  nian:            { chance: 0.40, pool: ["potion_hp", "potion_tank", "chain_mail", "iron_helmet"] },
-  nine_head_bird:  { chance: 0.35, pool: ["potion_hp", "arrow_fire", "arrow_poison", "sword"] },
-  sun_wukong:      { chance: 1.00, pool: ["potion_hp", "potion_fury", "sword", "swift_boots"] },
-  jiangshi:        { chance: 1.00, pool: ["potion_hp", "potion_shield", "chain_mail", "iron_helmet"] },
-  kun:             { chance: 1.00, pool: ["potion_hp", "potion_tank", "chain_mail", "swift_boots"] },
-};
-
 export const rollRelicLoot = (rng: Rng): RelicKind | null => {
   if (rng.next() > 0.15) return null;
   return rng.pick(RELIC_KINDS);
 };
 
+const SHADOW_ITEM_POOL: readonly ItemKind[] = [
+  "sword", "chain_mail", "iron_helmet", "swift_boots",
+];
+
+export const rollShadowItemLoot = (rng: Rng): ItemKind =>
+  SHADOW_ITEM_POOL[rng.int(0, SHADOW_ITEM_POOL.length)]!;
+
 export const rollLoot = (kind: EnemyKind, rng: Rng): ItemKind | null => {
-  const table = LOOT_TABLES[kind];
-  if (rng.next() > table.chance) return null;
-  return table.pool[rng.int(0, table.pool.length)]!;
+  const cfg = ENEMY_CONFIGS[kind];
+  if (rng.next() > cfg.lootChance) return null;
+  return cfg.lootPool[rng.int(0, cfg.lootPool.length)]!;
 };

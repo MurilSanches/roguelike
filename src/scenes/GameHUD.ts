@@ -4,11 +4,13 @@ import { FONT_FAMILY } from "../config/ui";
 import { GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
 import type { Player } from "../entities/Player";
 import type { Enemy } from "../entities/Enemy";
+import { BOSS_CYCLE_KINDS } from "../entities/spawnBoss";
 import type { PlayerProgress, Equipped } from "../entities/PlayerProgress";
 import { activeQuests } from "../systems/QuestSystem";
 import { armorDefBonus, bootsRollReduction, helmetCritReduction, helmetDefBonus, rangedAtkBonus, TIER_NAMES, weaponAtkBonus } from "../entities/Item";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
+import type { StatusEffect } from "./BuffSystem";
 
 const HP_BAR_W   = 180;
 const HP_BAR_H   = 16;
@@ -50,6 +52,9 @@ export interface HUDState {
   concentrationReady: boolean;
   backstabReady: boolean;
   log: MessageLog;
+  floorBlessingLabel: string | null;
+  floorCurseLabel: string | null;
+  activeStatusEffects: StatusEffect[];
 }
 
 export class GameHUD {
@@ -66,14 +71,20 @@ export class GameHUD {
   private armorText!: Phaser.GameObjects.Text;
   private helmetText!: Phaser.GameObjects.Text;
   private bootsText!: Phaser.GameObjects.Text;
+  private statusBadges: Phaser.GameObjects.Text[] = [];
   private bossBarBg!: Phaser.GameObjects.Rectangle;
   private bossBar!: Phaser.GameObjects.Rectangle;
   private bossNameText!: Phaser.GameObjects.Text;
   private bossHpText!: Phaser.GameObjects.Text;
+  private invulBarBg!: Phaser.GameObjects.Rectangle;
+  private invulBar!: Phaser.GameObjects.Rectangle;
+  private invulText!: Phaser.GameObjects.Text;
+  private bossInvulMax = 0;
   private skillText!: Phaser.GameObjects.Text;
   private fpsText!: Phaser.GameObjects.Text;
   private fpsFrame = 0;
   private questTexts: Phaser.GameObjects.Text[] = [];
+  private floorEventText!: Phaser.GameObjects.Text;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -92,25 +103,37 @@ export class GameHUD {
     this.levelText = this.scene.add.text(PAD + HP_BAR_W + 8, PAD + HP_BAR_H / 2, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.GOLD,
     }).setOrigin(0, 0.5).setScrollFactor(0);
-    this.meleeText = this.scene.add.text(PAD, PAD + HP_BAR_H + 6, "", {
+    // status badges — row below HP bar
+    this.statusBadges = [];
+    for (let i = 0; i < 4; i++) {
+      this.statusBadges.push(
+        this.scene.add.text(PAD + i * 54, PAD + HP_BAR_H + 2, "", {
+          fontSize: "11px", fontFamily: FONT_FAMILY, color: "#ffffff",
+          backgroundColor: "#333333",
+          padding: { x: 3, y: 2 },
+        }).setOrigin(0, 0).setScrollFactor(0).setVisible(false),
+      );
+    }
+
+    this.meleeText = this.scene.add.text(PAD, PAD + HP_BAR_H + 20, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.LIGHT_GRAY,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.bowText = this.scene.add.text(PAD, PAD + HP_BAR_H + 22, "", {
+    this.bowText = this.scene.add.text(PAD, PAD + HP_BAR_H + 36, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.BOW,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.armorText = this.scene.add.text(PAD, PAD + HP_BAR_H + 38, "", {
+    this.armorText = this.scene.add.text(PAD, PAD + HP_BAR_H + 52, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.ARMOR,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.helmetText = this.scene.add.text(PAD, PAD + HP_BAR_H + 54, "", {
+    this.helmetText = this.scene.add.text(PAD, PAD + HP_BAR_H + 68, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.EQUIP,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.bootsText = this.scene.add.text(PAD, PAD + HP_BAR_H + 70, "", {
+    this.bootsText = this.scene.add.text(PAD, PAD + HP_BAR_H + 84, "", {
       fontSize: "13px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.GREEN,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.potionText = this.scene.add.text(PAD, PAD + HP_BAR_H + 86, "", {
+    this.potionText = this.scene.add.text(PAD, PAD + HP_BAR_H + 100, "", {
       fontSize: "12px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.POTION,
     }).setOrigin(0, 0).setScrollFactor(0);
-    this.skillText = this.scene.add.text(PAD, PAD + HP_BAR_H + 102, "", {
+    this.skillText = this.scene.add.text(PAD, PAD + HP_BAR_H + 116, "", {
       fontSize: "12px", fontFamily: FONT_FAMILY, color: "#88ddff",
     }).setOrigin(0, 0).setScrollFactor(0);
     this.depthText = this.scene.add.text(GAME_WIDTH - PAD, PAD, "", {
@@ -141,6 +164,16 @@ export class GameHUD {
     this.bossHpText = this.scene.add.text(GAME_WIDTH / 2, bossBarY + BOSS_BAR_H / 2, "", {
       fontSize: "12px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.WHITE,
     }).setOrigin(0.5, 0.5).setScrollFactor(0).setVisible(false);
+    const invulBarY = bossBarY + BOSS_BAR_H + 4;
+    this.invulBarBg = this.scene.add
+      .rectangle(bossBarX, invulBarY, BOSS_BAR_W, 6, 0x223344)
+      .setOrigin(0).setScrollFactor(0).setVisible(false);
+    this.invulBar = this.scene.add
+      .rectangle(bossBarX, invulBarY, BOSS_BAR_W, 6, 0x88ccff)
+      .setOrigin(0).setScrollFactor(0).setVisible(false);
+    this.invulText = this.scene.add.text(GAME_WIDTH / 2, invulBarY + 3, "INVULNERÁVEL", {
+      fontSize: "9px", fontFamily: FONT_FAMILY, color: "#88ccff",
+    }).setOrigin(0.5, 0.5).setScrollFactor(0).setVisible(false);
     this.fpsText = this.scene.add.text(GAME_WIDTH - PAD, GAME_HEIGHT - PAD, "FPS: --", {
       fontSize: "11px", fontFamily: FONT_FAMILY, color: TEXT_COLOR.DARK_GRAY,
     }).setOrigin(1, 1).setScrollFactor(0);
@@ -154,11 +187,16 @@ export class GameHUD {
       );
     }
 
+    this.floorEventText = this.scene.add.text(GAME_WIDTH / 2, PAD + 18, "", {
+      fontSize: "11px", fontFamily: FONT_FAMILY, color: "#88ff88",
+    }).setOrigin(0.5, 0).setScrollFactor(0);
+
     layer.add([
       this.hpBarBg, this.hpBar, this.hpText, this.levelText,
       this.meleeText, this.bowText, this.armorText, this.helmetText, this.bootsText, this.potionText, this.skillText,
-      this.depthText, this.muteText,
+      this.depthText, this.muteText, this.floorEventText,
       this.bossNameText, this.bossBarBg, this.bossBar, this.bossHpText,
+      this.invulBarBg, this.invulBar, this.invulText,
       this.fpsText,
       ...this.logTexts,
       ...this.questTexts,
@@ -173,7 +211,7 @@ export class GameHUD {
     this.hpText.setText(`HP ${hp} / ${maxHp}`);
     this.levelText.setText(`Lv ${s.progress.level}  XP ${s.progress.xp}/${s.progress.xpToNext}`);
     this.potionText.setText(
-      `! ${s.progress.potions}[H] F:${s.progress.potionsFury}[E] T:${s.progress.potionsTank}[R] S:${s.progress.potionsShield}[T] A:${s.progress.potionsAgility}[G]  Roll[Z]${s.rollCooldownTurns > 0 ? `:${s.rollCooldownTurns}` : ""}`,
+      `[1]HP:${s.progress.potions} [2]FUR:${s.progress.potionsFury} [3]TNK:${s.progress.potionsTank} [4]SHL:${s.progress.potionsShield}  AGI:${s.progress.potionsAgility}[G]  Roll[Z]${s.rollCooldownTurns > 0 ? `:${s.rollCooldownTurns}` : ""}`,
     );
     this.updateSkillText(s);
     this.depthText.setText(
@@ -186,6 +224,14 @@ export class GameHUD {
       (s.playerTempHp > 0 ? `  SH:${s.playerTempHp}` : ""),
     );
     this.muteText.setText(s.sounds.muted ? "(N) MUDO" : "");
+
+    if (s.floorBlessingLabel) {
+      this.floorEventText.setText(`✦ ${s.floorBlessingLabel}`).setColor("#88ff88");
+    } else if (s.floorCurseLabel) {
+      this.floorEventText.setText(`☠ ${s.floorCurseLabel}`).setColor("#ff6644");
+    } else {
+      this.floorEventText.setText("");
+    }
 
     this.updateWeaponText(s);
     this.updateArmorText(s.progress.equipped);
@@ -291,16 +337,32 @@ export class GameHUD {
   }
 
   private updateBossBar(enemies: readonly Enemy[]): void {
-    const BOSS_KINDS = new Set(["lich", "dragon", "goblin_king", "orc_king", "troll_king", "ghost_king", "sun_wukong", "jiangshi", "kun"]);
-    const boss = enemies.find(e => BOSS_KINDS.has(e.kind) && !e.isDead);
+    const boss = enemies.find(e => (BOSS_CYCLE_KINDS.has(e.kind) || e.isShadow) && !e.isDead);
     if (boss) {
       const r = Math.max(0, boss.stats.hp) / boss.stats.maxHp;
       this.bossBar.width = BOSS_BAR_W * r;
       const [color, hex, label] = this.bossStyle(boss);
       this.bossBar.fillColor = color;
-      this.bossNameText.setText(label);
-      this.bossNameText.setColor(hex);
+      this.bossNameText.setText(boss.isShadow ? `SOMBRA — ${label}` : label);
+      this.bossNameText.setColor(boss.isShadow ? "#aa55ff" : hex);
       this.bossHpText.setText(`${boss.stats.hp} / ${boss.stats.maxHp}`);
+
+      const invuln = boss.invulnerableFor > 0;
+      if (invuln) {
+        if (boss.invulnerableFor > this.bossInvulMax) this.bossInvulMax = boss.invulnerableFor;
+        const ratio = this.bossInvulMax > 0 ? boss.invulnerableFor / this.bossInvulMax : 1;
+        this.invulBar.width = Math.max(1, BOSS_BAR_W * ratio);
+      } else {
+        this.bossInvulMax = 0;
+      }
+      this.invulBarBg.setVisible(invuln);
+      this.invulBar.setVisible(invuln);
+      this.invulText.setVisible(invuln);
+    } else {
+      this.bossInvulMax = 0;
+      this.invulBarBg.setVisible(false);
+      this.invulBar.setVisible(false);
+      this.invulText.setVisible(false);
     }
     const visible = boss !== undefined;
     this.bossNameText.setVisible(visible);
@@ -344,5 +406,27 @@ export class GameHUD {
       this.logTexts[i]!.setText(entry?.text ?? "");
       if (entry) this.logTexts[i]!.setColor(LOG_TONE[entry.tone] ?? "#cccccc");
     }
+  }
+
+  showAchievement(label: string): void {
+    const toast = this.scene.add.text(GAME_WIDTH / 2, 80, `★  ${label}  ★`, {
+      fontSize: "16px", fontFamily: FONT_FAMILY, color: "#ffd700",
+      backgroundColor: "#111111",
+      padding: { x: 12, y: 5 },
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(200).setAlpha(0);
+
+    this.scene.tweens.add({
+      targets: toast,
+      alpha: 1,
+      duration: 300,
+      onComplete: () => {
+        this.scene.time.delayedCall(2200, () => {
+          this.scene.tweens.add({
+            targets: toast, alpha: 0, duration: 600,
+            onComplete: () => toast.destroy(),
+          });
+        });
+      },
+    });
   }
 }

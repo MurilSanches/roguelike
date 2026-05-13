@@ -1,8 +1,130 @@
 # Log do Vault
 
 > Append-only. Nunca deletar entradas. Novas entradas sempre no topo.
+
+## [2026-05-13] ingest | Tier 2 #14+#15 — Barra de invulnerabilidade de boss: rect azul (88ccff) abaixo da boss bar, drena com invulnerableFor/max; bug fix: invulnerableFor agora decrementa per-frame (não preso atrás do cooldown check); ghost_king override mantido
+
+## [2026-05-13] ingest | Tier 2 #18 — Knockback + Stagger: melee hit empurra renderPos 0.5 tile; colisão com parede = staggerFor 0.4s (flash branco + pula ação); Enemy.staggerFor, CombatManager.isWall, EnemyAI decrementar por frame
+
+## [2026-05-13] ingest | #16 completo — som variado por tipo: playHitFlesh/Metal/Bone (osso=skeleton/lich/ghost, metal=orc_king/thor/viking, carne=resto)
+
+## [2026-05-13] ingest | Tier 1 completo — #20 i-frames roll (0.25s invulnerável + flash), #16/#54 hit feedback (shake+número proporcional+crit amarelo), #36 hotbar poções teclas 1-4 + HUD, #33 input jitter quando cooldown ativo, #49 splash de ícone ao pegar item, #72 garantia ≥1 elemento por sala
+
+## [2026-05-13] manutencao | #71 — roll sem cooldown de movimento: após roll bem-sucedido, player.cooldown=0 em GameScene.ts
+
+## [2026-05-13] manutencao | #35+#73 — arco com mouse direito, movimento livre
+- BowSystem: remove keyEsc/keyF/keyEnter do contexto; remove aimCursorKeys; adiciona handleMouseAim() (worldX/Y → grid, left click atira)
+- GameScene: mouse direito segurado = aim mode; WASD livre durante mira (não mais bloqueado pelo else branch); ESC ainda cancela mira
 > Prefixo: `## [YYYY-MM-DD] tipo | descrição`
 > Tipos: `ingest`, `query`, `lint`, `decisao`, `manutencao`
+
+## [2026-05-13] manutencao | Refactor 10+11+13 — calcEndlessScore, split GameScene, headers Phaser cenas
+Refactor 10: calcEndlessScore agora inclui floorBonus (depth*10) — kills=0 retorna >0. Testes atualizados.
+Refactor 11: GameScene (1348→1210 linhas) extraiu CompanionSystem.ts, AchievementTracker.ts, EndlessManager.ts.
+Refactor 13: VictoryScene.ts e AchievementsScene.ts receberam header "Cena Phaser — cobertura por playtest manual."
+581/581 testes passando. typecheck limpo.
+
+## [2026-05-13] manutencao | Refactor 12 — sprites nórdicos reais substituem tiles programáticos
+8 strips copiados de src/icons para src/assets/sprites/nordic/: VeteranSwordsman (viking), ResoluteAngel (valkyrie), IceGolem (ice_jotun), DismemberedCrawler (undead_berserker), GoblinWolfRider (fenrir_wolf), AdultGreenDragon (midgard_serpente), DivinePlanetar (thor), VileWitch (loki). spriteRegistry.ts atualizado com imports e strip defs. typecheck OK.
+
+## [2026-05-13] manutencao | P2 fix-review: teste unlockedCount fortalecido para 20 conquistas (múltiplas chamadas), 580 testes passando
+
+## [2026-05-13] manutencao | Design 5-7 — JSDoc em decideHealer (cooldown=caller), startDelay em PendingAttack documenta double_breath -0.35s hack, isShadow documentado em DragonAIContext e LichAIContext
+
+## [2026-05-13] manutencao | Design 4 — JSDoc em checkAchievements documenta mutação de data.unlocked/classesWon e obrigação de persistir após a chamada
+
+## [2026-05-13] manutencao | Bug 3 — removido `isCloneSource: true` de LOKI_CONFIG (EnemyConfig.ts:331); Loki usa `resolveSpawnLokiClones` próprio, flag genérico era falso positivo
+
+## [2026-05-13] manutencao | Bug 2 — all_bosses dedup: defeatedBossDepths→defeatedBossKinds em AchievementCheckInput; Set.size>=12 na condition; novo campo defeatedBossKinds em PlayerProgress; CombatManager popula por kind único; 2 testes novos (580 total, 0 erros typecheck)
+
+## [2026-05-13] manutencao | Bug 1: extractEssence("ranged") agora desconta ATK de stats ao destruir arco + teste adicionado
+
+## [2026-05-13] manutencao | refactor Fase F — split FloorBuilder.ts em 3 arquivos: FloorRoomAssigner.ts (assign rooms), FloorSpawner.ts (spawn entities), FloorBuilder.ts (orquestra + render Phaser). 577 testes passando, typecheck limpo.
+
+## [2026-05-13] manutencao | Co-localização de configs: lootChance+lootPool co-localizados em EnemyConfig (loot.ts -50 linhas); CompanionConfig.ts + NPCConfig.ts criados; SHOP_PRICES movido para Item.ts; Companion.ts + NPC.ts re-exportam de seus Config; 577 testes passando
+
+## [2026-05-12] manutencao | Fase E — Room Type Registry: src/config/roomRegistry.ts criado com ROOM_REGISTRY (16 tipos de sala, RoomCtx, RoomTypeEntry); FloorBuilder.ts refatorado — picking loop + populate loop substituem 16 blocos if/else individuais; 577 testes passando
+
+## [2026-05-12] manutencao | Fase D — Boss Registry: BossRegistry.ts (BossKind, BossEntry, BOSS_REGISTRY, BOSS_CYCLE_ENTRIES); spawnBoss.ts usa registry em vez de 3 arrays paralelos (BOSS_CYCLE, HP_BASES, HP_MULTS, BOSS_DISPLAY_NAMES); 577 testes passando, typecheck limpo
+
+## [2026-05-12] manutencao | Fase C — Split Enemy.ts: EnemyConfig.ts (tipos + 38 configs + ENEMY_CONFIGS registry ~230 linhas), Enemy.ts virou re-exports + classe (~90 linhas); 577 testes passando, typecheck limpo
+
+## [2026-05-12] manutencao | Fase B — Split AISystem.ts (966 linhas → 6 arquivos): AIUtils, CaveAI, CatacombsAI, ChinaAI, NordicAI, index; AISystem.ts virou re-export shim; 577 testes passando
+
+## [2026-05-12] manutencao | Fase A — co-localizar dados de inimigo: cooldownSec, recoverySec, displayScale, particleColor, label movidos para EnemyConfig/Enemy class; removidos ENEMY_RECOVERY_S, ENEMY_COOLDOWN_S, ENEMY_SCALE_MAP, ENEMY_PARTICLE_COLOR, ENEMY_LABEL de gameConstants.ts; 38 configs + 10 callers atualizados; 577 testes passando
+
+## [2026-05-12] manutencao | adversarial review fixes — nordic AI wiring, RNG isolation, healer distance, code dedup
+
+- EnemyAI: wire 7 nordic AI functions (viking/valkyrie/ice_jotun/fenrir_wolf/midgard_serpente/thor/loki) into decideAction(); add phase transitions for 3 nordic bosses; add nearbyWolves count for pack_howl
+- BossActions: add 22 resolver functions for nordic enemy/boss actions (shield_bash, frenzy_strike, spear_throw, ice_slam, pack_howl, serpent_wave, poison_border, serpent_tail, serpent_coil, venom_storm, hammer_throw, lightning_strike, chain_lightning, summon_valkyries, storm_form, mjolnir_spin, spawn_loki_clones, loki_swap, control_hex, illusion_attack, chaos_field, true_form)
+- GameScene: add eventRng stream (seed ^ depth * 0xC0FFEE37) — fix confusion curse and companion rescue to use eventRng instead of lootRng
+- Companion: decideHealer now requires distance ≤ 2 to player before healing
+- GameScene: extract buildAchievementInput() helper, remove duplicated achievement input construction
+- gameConstants: add nordic boss phase cooldown constants and NK_*_CD resolver constants
+- GameTypes: add nordic action kinds to PendingAttack.kind union
+- CLAUDE.md: update boss cycle to 12-boss/60-floor
+
+## [2026-05-12] ingest | Fase 29 — Conquistas e Desbloqueáveis
+- AchievementSystem.ts (puro): 20 conquistas, checkAchievements(), loadAchievements()/saveAchievements(), localStorage roguelike_achievements
+- AchievementsScene.ts: tela de conquistas com ★/☐, count X/20, acesso via [A] no Title
+- GameHUD.showAchievement(): toast dourado 3s ao desbloquear conquista mid-run
+- GameSceneData: runEliteKills/runShadowKills/runForgeUses/runPotionsUsed/runCompanionRescued persistem entre restarts de andar
+- CombatManager.onKill: +isShadow no payload; GameScene rastreia elite/shadow kills
+- BuffSystem.onPotionConsumed callback; PropsSystem.onForgeUsed callback
+- triggerAchievementCheck() chamado em: kill, descend, rescue companion, game over; triggerVictoryAchievements() em vitória (depth 60)
+- 33 suítes / 576 testes passando, typecheck limpo
+
+## [2026-05-12] ingest | Fase 30 — Companion/Aliado Temporário
+- CompanionState (kind/hp/maxHp/attack/kills/x/y/cooldown) em PlayerProgress.companion; persiste entre andares
+- Companion.ts (puro): createCompanion, decideSquire, decideHealer, decideArcher, onCompanionKill (+1 ATK a cada 3 kills)
+- 3 tipos: Escudeiro (melee 0.8s cd, 12 HP, 4 ATK), Curandeiro (heal 5s cd, +1 HP/tick), Arqueiro Aliado (ranged 1.0s cd, range 5, LOS)
+- PropKind "captive_ally" — sala especial depth>=5, 30% chance por andar (sem companion ativo)
+- FloorBuilder: captiveAllyRoomIdx + prop spawn; room excluída de inimigos e props normais
+- GameScene: checkRescueCompanion() [E] ao lado da prop; tickCompanion() decide+executa ação a cada cooldown; doCompanionAttack() dano direto + onCompanionKill; killCompanion() (burn tile damage); spawnCompanionGO() tint por kind
+- Render: lerp igual inimigos; visibilidade via FOV; descend() sincroniza progress.companion
+- InventorySystem: getCompanion callback → buildInventoryLines passa companion; seção "Aliado" no [I]
+- 32 suítes / 540 testes passando, typecheck limpo
+
+## [2026-05-12] ingest | Fase 28 — Modo Endless: VictoryScene (depth 60), scaling HP×1.3^tier/ATK+2/boss cooldown-0.1s por 5 andares, score depth×kills×classMulti, leaderboard por classe em localStorage, HighScoresScene com abas Normal/Endless. 31 suítes / 517 testes.
+
+## [2026-05-12] ingest | fase 26 — Eventos de Dungeon: FloorEvents puro (rollFloorEvents, bênção/maldição/altar/comerciante fugitivo/portal de sangue), wiring GameScene (altarMode, confusion check, darkness FOV, speed blessing, shield blessing, blood curse trap/fire, fleeting merchant actionsLeft, blood portal boss spawn, HUD floorBlessingLabel/floorCurseLabel, descend restore), 10 novos testes (500 total)
+
+## [2026-05-12] ingest | fase 27 — Boss Shadows (Revanches)
+- defeatedBossDepths: number[] em PlayerProgress; preenchido em CombatManager.killEnemy ao matar qualquer boss do BOSS_CYCLE
+- spawnShadow() em spawnBoss.ts: spawna sombra do boss de depth-10 se ele foi derrotado; HP ×1.5, isShadow=true, posição offset
+- BOSS_CYCLE_KINDS exportado de spawnBoss.ts — usado em CombatManager, EnemyAI, GameHUD
+- Action kinds: shadow_teleport (Lich Shadow: blink instantâneo sem telegraph) + double_breath (Dragon Shadow: dois jatos em sequência)
+- AISystem: LichAIContext.isShadow → usa shadow_teleport em fases 1+2; DragonAIContext.isShadow → usa double_breath
+- EnemyAI: resolve shadow_teleport (teleportLich sem telegraph) + double_breath (dois PendingAttacks com elapsed=-0.35s no segundo); enemyCooldown ×0.8 para shadows
+- FloorBuilder: chama spawnShadow, aplica tint roxo 0x9933ff
+- CombatManager: shadow death → gold ×3 + relic garantida + item max-tier (rollShadowItemLoot); boss death → registra depth em defeatedBossDepths
+- GameHUD: mostra "SOMBRA — [NOME]" na boss bar em roxo #aa55ff
+- 490 testes passando, typecheck limpo
+
+## [2026-05-12] ingest | fase 25 — Sistema de Crafting (Forja)
+- Sala de Forja: prop "forge" (depth>=4, depth orange tile), FloorBuilder spawna em sala especial
+- CraftingSystem.ts (puro, testado): upgrade de tier (20g, +ATK/DEF), combinar relíquias (5 combos fixos), extrair essência (sacrifica equip), aplicar essência (+1 ATK/DEF)
+- essenceMelee/Ranged/Armor adicionados a PlayerProgress
+- PropKind expandido com "forge"; TEX.FORGE; SPRITE_REGISTRY; PROP_TEX_MAP
+- PropsSystem: forgeMode + menu hierárquico 3 níveis (main/upgrade/essence/extract/apply); key4 no contexto
+- OverlayManager: drawForge(); GameScene: wire forgeMode em anyOverlayOpen + update loop
+- 480 testes passando, typecheck limpo
+
+## [2026-05-12] ingest | fase 24 — Bioma Nórdico
+- Ciclo de tema: 15→20 andares (cave 1-5, catacombs 6-10, china 11-15, nordic 16-20)
+- Ciclo de boss: 9→12 bosses em super-ciclo de 60 andares; MidgardSerpente(20), Thor(40), Loki(60) novos
+- 5 novos inimigos: Viking (frenzy+shield_bash), Valkyrie (voa+spear_throw), IceJotun (ice_slam AoE), UndeadBerserker (immuneToProjectiles), FenrirWolf (pack_howl)
+- 3 novos bosses: MidgardSerpente (serpent_wave+poison_border+venom_storm), Thor (hammer+lightning+storm_form), Loki (clones+swap+control_hex+chaos_field)
+- Tema Nordic: cores azul-gelo, ambientFreqs graves, nome "Terras Nórdicas"
+- Texturas programáticas para todos os 8 novos sprites (substituíveis por assets futuros)
+- 459 testes passando, typecheck limpo
+
+## [2026-05-12] ingest | fase 20 — ícones e UI polish (20.2, 20.3, 20.4)
+- 20.2: ClassSelectScene — ícones de arma/classe ao lado de cada nome na lista (dim quando não selecionado, full alpha quando selecionado)
+- 20.3: UpgradeShopScene — UNLOCK_ICON_TEX + unlockIconGOs; unlocks agora têm ícones (chain/bow/gem/dagger/relic/portal)
+- 20.4: já implementado (InventorySystem.updateTooltip + InventoryTooltip, 1s hover)
+- 20.1: items já usavam IconSet; props mantidos como tiles programáticos (sem pasta icons/ presente)
+- 447 testes passando, typecheck limpo
 
 ## [2026-05-11] manutencao | Rampage OrcKing: repete no turno seguinte (rampageTurns flag). 1º hit → cd=0 + rampageTurns=1; 2º hit → cd=OK_RAMPAGE_CD + rampageTurns=0. 447 testes.
 

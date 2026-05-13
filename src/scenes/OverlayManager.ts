@@ -74,6 +74,17 @@ export class OverlayManager {
     this.gfx.strokeRect(x, y, SHOP_W, SHOP_H);
   }
 
+  drawForge(): void {
+    const w = 420; const h = 220;
+    const x = GAME_WIDTH / 2 - w / 2;
+    const y = GAME_HEIGHT / 2 - h / 2;
+    this.gfx.clear();
+    this.gfx.fillStyle(0x000000, OVERLAY_ALPHA);
+    this.gfx.fillRect(x, y, w, h);
+    this.gfx.lineStyle(2, 0xff8800, 1);
+    this.gfx.strokeRect(x, y, w, h);
+  }
+
   drawNpcDialog(color: number): void {
     const w = 380; const h = 220;
     const x = GAME_WIDTH / 2 - w / 2;
@@ -124,5 +135,11 @@ export class OverlayManager {
     this.gfx.clear();
     this.clearLines();
     this.hideTooltip();
+  }
+
+  destroy(): void {
+    this.close();
+    this.gfx?.destroy();
+    this.tooltipGfx?.destroy();
   }
 }

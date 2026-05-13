@@ -63,6 +63,16 @@ import npcLeafRangerUrl      from "../assets/sprites/npcs/npc_leaf_ranger.png?ur
 import npcGroundMonkUrl      from "../assets/sprites/npcs/npc_ground_monk.png?url";
 import npcMetalBladekeeperUrl from "../assets/sprites/npcs/npc_metal_bladekeeper.png?url";
 
+// ── Nordic mythology sprites ───────────────────────────────────────────────
+import veteranSwordsmanUrl  from "../assets/sprites/nordic/VeteranSwordsman.png?url";
+import resoluteAngelUrl     from "../assets/sprites/nordic/ResoluteAngel.png?url";
+import iceGolemUrl          from "../assets/sprites/nordic/IceGolem.png?url";
+import dismemberedCrawlerUrl from "../assets/sprites/nordic/DismemberedCrawler.png?url";
+import goblinWolfRiderUrl   from "../assets/sprites/nordic/GoblinWolfRider.png?url";
+import adultGreenDragonUrl  from "../assets/sprites/nordic/AdultGreenDragon.png?url";
+import divinePlanetarUrl    from "../assets/sprites/nordic/DivinePlanetar.png?url";
+import vileWitchUrl         from "../assets/sprites/nordic/VileWitch.png?url";
+
 // ── China mythology sprites ────────────────────────────────────────────────
 import longUrl          from "../assets/sprites/china/Long.png?url";
 import fenghuangUrl     from "../assets/sprites/china/Fenghuang.png?url";
@@ -148,6 +158,7 @@ export const SPRITE_REGISTRY: Readonly<Record<string, SpriteDef>> = {
   [TEX.WALL]:  { type: "tile", fill: COLOR.TILE_WALL_FILL,  border: COLOR.TILE_WALL_BORDER },
   [TEX.FLOOR]: { type: "tile", fill: COLOR.TILE_FLOOR_FILL, border: COLOR.TILE_FLOOR_BORDER },
   [TEX.EXIT]:  { type: "tile", fill: COLOR.TILE_EXIT_FILL,  border: COLOR.LICH_BORDER, label: ">" },
+  [TEX.DOOR]:  { type: "tile", fill: 0x21170d, border: COLOR.MERCHANT_BORDER, label: "+" },
 
   // ── Player (no hero sprite available yet) ────────────────────────────────
   [TEX.PLAYER]: { type: "tile", fill: COLOR.PLAYER_FILL, border: COLOR.PLAYER_BORDER, label: "@" },
@@ -254,8 +265,9 @@ export const SPRITE_REGISTRY: Readonly<Record<string, SpriteDef>> = {
   [TEX.QUEST_WARD_RUNE]:  { type: "icon", index: 160  },
   [TEX.QUEST_COMPASS]:    { type: "icon", index: 162  },
 
-  // ── Portal (programmatic) ─────────────────────────────────────────────────
+  // ── Portal + Forge (programmatic) ────────────────────────────────────────
   [TEX.PORTAL]: { type: "tile", fill: 0x330066, border: 0xcc44ff, label: "O" },
+  [TEX.FORGE]:  { type: "tile", fill: 0x442200, border: 0xff8800, label: "F" },
 
   // ── Props (programmatic) ─────────────────────────────────────────────────
   [TEX.BOX]:           { type: "tile", fill: COLOR.BOX_FILL,           border: COLOR.BOX_BORDER,           label: "#" },
@@ -265,4 +277,25 @@ export const SPRITE_REGISTRY: Readonly<Record<string, SpriteDef>> = {
   [TEX.MERCHANT]:      { type: "tile", fill: COLOR.MERCHANT_FILL,      border: COLOR.MERCHANT_BORDER,      label: "$" },
   [TEX.MERCHANT_TENT]: { type: "tile", fill: COLOR.MERCHANT_TENT_FILL, border: COLOR.MERCHANT_TENT_BORDER, label: "+" },
   [TEX.BONE_WALL]:     { type: "tile", fill: COLOR.BONE_WALL_FILL,     border: COLOR.BONE_WALL_BORDER,     label: "x" },
+
+  // ── Fase 26 props (programmatic) ─────────────────────────────────────────
+  [TEX.CURSED_ALTAR]:      { type: "tile",   fill: 0x330011, border: 0xff2200, label: "A" },
+  [TEX.BLOOD_PORTAL_PROP]: { type: "circle", fill: 0x550000, border: 0xff4400, label: "P" },
+  [TEX.FLEEING_MERCHANT]:  { type: "tile",   fill: 0x443300, border: 0xffcc00, label: "?" },
+
+  // ── Phase 30: Companions (programmatic) ──────────────────────────────────
+  [TEX.CAPTIVE_ALLY]:     { type: "circle", fill: 0x224422, border: 0x44ff44, label: "&" },
+  [TEX.COMPANION_SQUIRE]: { type: "circle", fill: 0x1a3a1a, border: 0x55ee55, label: "S" },
+  [TEX.COMPANION_HEALER]: { type: "circle", fill: 0x003344, border: 0x44ccff, label: "C" },
+  [TEX.COMPANION_ARCHER]: { type: "circle", fill: 0x3a3a00, border: 0xeeee22, label: "A" },
+
+  // ── Nordic enemies ───────────────────────────────────────────────────────
+  [TEX.VIKING]:           { type: "strip", url: veteranSwordsmanUrl },   // Veteran Swordsman
+  [TEX.VALKYRIE]:         { type: "strip", url: resoluteAngelUrl },      // Resolute Angel
+  [TEX.ICE_JOTUN]:        { type: "strip", url: iceGolemUrl },           // Ice Golem
+  [TEX.UNDEAD_BERSERKER]: { type: "strip", url: dismemberedCrawlerUrl }, // Dismembered Crawler
+  [TEX.FENRIR_WOLF]:      { type: "strip", url: goblinWolfRiderUrl },    // Goblin Wolf Rider
+  [TEX.MIDGARD_SERPENTE]: { type: "strip", url: adultGreenDragonUrl },   // Adult Green Dragon
+  [TEX.THOR]:             { type: "strip", url: divinePlanetarUrl },     // Divine Planetar
+  [TEX.LOKI]:             { type: "strip", url: vileWitchUrl },          // Vile Witch
 };

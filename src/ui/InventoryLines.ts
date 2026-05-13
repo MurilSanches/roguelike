@@ -12,6 +12,7 @@ import type { RelicKind } from "../entities/Item";
 import type { ShopItem } from "../entities/Shop";
 import type { Item } from "../entities/Item";
 import { currentEquipmentLabel, equipmentLabel } from "../systems/EquipmentRating";
+import { COMPANION_DISPLAY_NAME, type CompanionState } from "../entities/Companion";
 
 export type DisplayLine = { text: string; color: string; dy: number };
 
@@ -28,6 +29,7 @@ export function buildInventoryLines(
   progress: PlayerProgress,
   rollCooldownBase: number,
   weaponMode: WeaponMode,
+  companion?: CompanionState | null,
 ): DisplayLine[] {
   const { equipped, potions, potionsFury, potionsTank, potionsShield, potionsAgility } = progress;
   const meleeName = equipped.melee
@@ -58,6 +60,7 @@ export function buildInventoryLines(
     { text: `Escudo:${potionsShield} [T]  Agilidade:${potionsAgility} [G]`, dy: 112, color: "#88ff66" },
     { text: "[I / Esc] Fechar",                                          dy:  132, color: "#555555" },
     ...buildRelicLines(progress.relics),
+    ...buildCompanionLines(companion ?? null),
   ];
 }
 
@@ -70,6 +73,16 @@ function buildRelicLines(relics: RelicKind[]): DisplayLine[] {
     lines.push({ text: `  + ${itemDisplayName(r)}`, dy: 168 + i * 16, color: "#cc88ff" });
   });
   return lines;
+}
+
+function buildCompanionLines(companion: CompanionState | null): DisplayLine[] {
+  if (!companion) return [];
+  const name = COMPANION_DISPLAY_NAME[companion.kind];
+  const baseOffset = 168; // after relics section
+  return [
+    { text: `Aliado: ${name}`,                                    dy: baseOffset,      color: "#55ee55" },
+    { text: `  HP ${companion.hp}/${companion.maxHp}  ATK ${companion.attack}  Kills ${companion.kills}`, dy: baseOffset + 16, color: "#aaffaa" },
+  ];
 }
 
 export function buildShopLines(gold: number, shopItems: ShopItem[]): DisplayLine[] {

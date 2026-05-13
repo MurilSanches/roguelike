@@ -5,3 +5,5 @@ dist
 .vite
 icons
 .claude/worktrees/
+.claude
+_bmad

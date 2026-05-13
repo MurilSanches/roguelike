@@ -26,6 +26,8 @@ export const defaultPlayerStats = (): Stats => ({
 export class Player extends Actor {
   private readonly input: DirectionProvider;
 
+  rollInvulnerableFor = 0;
+
   constructor(
     startX: number,
     startY: number,

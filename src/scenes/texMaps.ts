@@ -30,6 +30,15 @@ export const ENEMY_TEX_MAP: Record<EnemyKind, string> = {
   sun_wukong:      TEX.SUN_WUKONG,
   jiangshi:        TEX.JIANGSHI,
   kun:             TEX.KUN,
+  // nordic
+  viking:           TEX.VIKING,
+  valkyrie:         TEX.VALKYRIE,
+  ice_jotun:        TEX.ICE_JOTUN,
+  undead_berserker: TEX.UNDEAD_BERSERKER,
+  fenrir_wolf:      TEX.FENRIR_WOLF,
+  midgard_serpente: TEX.MIDGARD_SERPENTE,
+  thor:             TEX.THOR,
+  loki:             TEX.LOKI,
 };
 
 export const ITEM_TEX_MAP: Record<ItemKind, string> = {
@@ -77,14 +86,19 @@ export const RELIC_TEX_MAP: Record<RelicKind, string> = {
 };
 
 export const PROP_TEX_MAP: Record<PropKind, string> = {
-  box:           TEX.BOX,
-  trap:          TEX.TRAP,
-  torch:         TEX.TORCH,
-  fountain:      TEX.FOUNTAIN,
-  merchant:      TEX.MERCHANT,
-  merchant_tent: TEX.MERCHANT_TENT,
-  bone_wall:     TEX.BONE_WALL,
-  portal:        TEX.PORTAL,
+  box:              TEX.BOX,
+  trap:             TEX.TRAP,
+  torch:            TEX.TORCH,
+  fountain:         TEX.FOUNTAIN,
+  merchant:         TEX.MERCHANT,
+  merchant_tent:    TEX.MERCHANT_TENT,
+  bone_wall:        TEX.BONE_WALL,
+  portal:           TEX.PORTAL,
+  forge:            TEX.FORGE,
+  cursed_altar:     TEX.CURSED_ALTAR,
+  fleeing_merchant: TEX.FLEEING_MERCHANT,
+  blood_portal:     TEX.BLOOD_PORTAL_PROP,
+  captive_ally:     TEX.CAPTIVE_ALLY,
 };
 
 export const NPC_TEX_MAP: Record<NpcKind, string> = {

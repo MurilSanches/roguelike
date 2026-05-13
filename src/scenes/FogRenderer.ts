@@ -30,8 +30,9 @@ export class FogRenderer {
     visibility: VisibilityMap,
     floor: Floor,
     props: Prop[],
+    sightRadius = SIGHT_RADIUS,
   ): void {
-    visibility.computeFov(px, py, SIGHT_RADIUS, (cx, cy) => !floor.isWalkable(cx, cy));
+    visibility.computeFov(px, py, sightRadius, (cx, cy) => !floor.isWalkable(cx, cy));
 
     // Reset torchBuf (-1 = no torch influence)
     this.torchBuf.fill(-1);
@@ -66,7 +67,7 @@ export class FogRenderer {
           const dist = Math.abs(tx - px) + Math.abs(ty - py);
           const playerAlpha = dist <= 3
             ? 0
-            : Math.min(((dist - 3) / (SIGHT_RADIUS - 3)) * FOG_MAX_ALPHA, FOG_MAX_ALPHA);
+            : Math.min(((dist - 3) / (sightRadius - 3)) * FOG_MAX_ALPHA, FOG_MAX_ALPHA);
           if (torchAlpha >= 0) {
             color = this.torchColor;
             alpha = Math.min(playerAlpha, torchAlpha);

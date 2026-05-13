@@ -20,6 +20,11 @@ import {
   NINE_TAIL_FOX_CONFIG,
   NIAN_CONFIG,
   NINE_HEAD_BIRD_CONFIG,
+  VIKING_CONFIG,
+  VALKYRIE_CONFIG,
+  ICE_JOTUN_CONFIG,
+  UNDEAD_BERSERKER_CONFIG,
+  FENRIR_WOLF_CONFIG,
   type EliteModifier,
   type EnemyConfig,
 } from "./Enemy";
@@ -44,7 +49,7 @@ const densityForDepth = (depth: number): { min: number; max: number } => {
 };
 
 const configsForDepth = (depth: number): EnemyConfig[] => {
-  const pos = ((depth - 1) % 15) + 1;
+  const pos = ((depth - 1) % 20) + 1;
   // cave (goblin_cave) — pos 1-5
   if (pos === 1) return [GOBLIN_CONFIG];
   if (pos === 2) return [GOBLIN_CONFIG, ARCHER_CONFIG];
@@ -62,7 +67,13 @@ const configsForDepth = (depth: number): EnemyConfig[] => {
   if (pos === 12) return [LONG_CONFIG, FENGHUANG_CONFIG, NIAN_CONFIG];
   if (pos === 13) return [NIAN_CONFIG, QILIN_CONFIG, NINE_HEAD_BIRD_CONFIG];
   if (pos === 14) return [PIXIU_CONFIG, NINE_TAIL_FOX_CONFIG, NINE_HEAD_BIRD_CONFIG];
-  return [QILIN_CONFIG, PIXIU_CONFIG, NIAN_CONFIG, NINE_TAIL_FOX_CONFIG];
+  if (pos === 15) return [QILIN_CONFIG, PIXIU_CONFIG, NIAN_CONFIG, NINE_TAIL_FOX_CONFIG];
+  // nordic — pos 16-20
+  if (pos === 16) return [VIKING_CONFIG, FENRIR_WOLF_CONFIG];
+  if (pos === 17) return [VIKING_CONFIG, VALKYRIE_CONFIG, FENRIR_WOLF_CONFIG];
+  if (pos === 18) return [VALKYRIE_CONFIG, ICE_JOTUN_CONFIG, FENRIR_WOLF_CONFIG];
+  if (pos === 19) return [ICE_JOTUN_CONFIG, UNDEAD_BERSERKER_CONFIG, VALKYRIE_CONFIG];
+  return [UNDEAD_BERSERKER_CONFIG, ICE_JOTUN_CONFIG, VIKING_CONFIG, FENRIR_WOLF_CONFIG];
 };
 
 const ELITE_MODIFIERS: EliteModifier[] = ["veloz", "blindado", "explosivo", "regenerador", "espinhoso"];
@@ -167,6 +178,44 @@ export function spawnEliteRoom(room: Room, floor: Floor, rng: Rng, depth: number
     taken.add(`${normalPos.x},${normalPos.y}`);
     const e = new Enemy(normalPos.x, normalPos.y, rng.pick(pool));
     e.goldMultiplier = ELITE_ROOM_GOLD_MULT;
+    result.push(e);
+  }
+
+  return result;
+}
+
+export function spawnEnemiesInRoom(
+  room: Room,
+  floor: Floor,
+  rng: Rng,
+  depth: number,
+  opts: { min?: number; max?: number } = {},
+): Enemy[] {
+  const density = densityForDepth(depth);
+  const min = opts.min ?? Math.max(1, density.min);
+  const max = opts.max ?? Math.max(min, density.max);
+  const count = min + rng.int(0, max - min + 1);
+  const pool = configsForDepth(depth).map(c => scaleConfig(c, depth));
+  const elite = eliteChanceForDepth(depth);
+  const taken = new Set<string>();
+  taken.add(`${floor.entrance.x},${floor.entrance.y}`);
+  taken.add(`${floor.exit.x},${floor.exit.y}`);
+  const result: Enemy[] = [];
+
+  let roomPool = pool;
+  if (count >= 3 && pool.length >= 2) {
+    const t1 = rng.int(0, pool.length);
+    let t2 = rng.int(0, pool.length - 1);
+    if (t2 >= t1) t2++;
+    roomPool = [pool[t1]!, pool[t2]!];
+  }
+
+  for (let k = 0; k < count; k++) {
+    const pos = pickSpawnTile(room, floor, rng, taken);
+    if (!pos) break;
+    taken.add(`${pos.x},${pos.y}`);
+    const e = new Enemy(pos.x, pos.y, rng.pick(roomPool));
+    if (depth >= 3 && rng.next() < elite) applyEliteModifier(e, rng);
     result.push(e);
   }
 

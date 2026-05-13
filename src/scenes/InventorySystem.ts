@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
-import { TILE_SIZE } from "../config/phaserConfig";
+import { TILE_SIZE, GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
 import { ARROW_PICKUP_COUNT, MAX_POTIONS } from "../config/gameConstants";
+import { FONT_FAMILY } from "../config/ui";
 import type { Player } from "../entities/Player";
 import type { PlayerProgress } from "../entities/PlayerProgress";
 import {
@@ -15,11 +16,11 @@ import {
 } from "../systems/EquipSystem";
 import { currentEquipmentScore, equipmentScore } from "../systems/EquipmentRating";
 import { buildCompareLines, buildInventoryLines } from "../ui/InventoryLines";
+import { ITEM_TEX_MAP } from "./texMaps";
 import {
   buildMeleeTooltip, buildRangedTooltip, buildArmorTooltip,
   buildHelmetTooltip, buildBootsTooltip,
 } from "../ui/InventoryTooltip";
-import { GAME_HEIGHT, GAME_WIDTH } from "../config/phaserConfig";
 import { INVENTORY_W } from "./OverlayManager";
 import type { MessageLog } from "../ui/MessageLog";
 import type { SoundSystem } from "../audio/SoundSystem";
@@ -44,6 +45,7 @@ export interface InventoryContext {
   keyI: Phaser.Input.Keyboard.Key;
   keyEsc: Phaser.Input.Keyboard.Key;
   keyEnter: Phaser.Input.Keyboard.Key;
+  getCompanion?: () => import("../entities/Companion").CompanionState | null;
 }
 
 const HOVER_DELAY = 1.0;
@@ -126,7 +128,7 @@ export class InventorySystem {
     const ctx = this.ctx;
     if (Phaser.Input.Keyboard.JustDown(ctx.keyI)) {
       this.inventoryMode = true;
-      ctx.overlay.showLines(buildInventoryLines(ctx.progress, ctx.buff.rollCooldownBase, ctx.bow.weaponMode));
+      ctx.overlay.showLines(buildInventoryLines(ctx.progress, ctx.buff.rollCooldownBase, ctx.bow.weaponMode, ctx.getCompanion?.()));
       ctx.overlay.drawInventory();
       return true;
     }
@@ -151,12 +153,43 @@ export class InventorySystem {
     }
   }
 
+  private showPickupSplash(item: Item): void {
+    const ctx = this.ctx;
+    const name = itemDisplayName(item.kind, item.tier, item.quantity);
+    const texKey = ITEM_TEX_MAP[item.kind];
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT - 80;
+
+    const bg = ctx.scene.add.rectangle(cx, cy, 160, 52, 0x000000, 0.72)
+      .setScrollFactor(0).setDepth(180).setAlpha(0);
+    const icon = ctx.scene.add.image(cx - 52, cy, texKey)
+      .setOrigin(0.5).setScrollFactor(0).setDepth(181)
+      .setDisplaySize(32, 32).setAlpha(0);
+    const label = ctx.scene.add.text(cx + 4, cy, name, {
+      fontSize: "13px", fontFamily: FONT_FAMILY, color: "#ffffff",
+    }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(181).setAlpha(0);
+
+    const targets = [bg, icon, label];
+    ctx.scene.tweens.add({
+      targets, alpha: 1, duration: 150,
+      onComplete: () => {
+        ctx.scene.time.delayedCall(600, () => {
+          ctx.scene.tweens.add({
+            targets, alpha: 0, duration: 300,
+            onComplete: () => { bg.destroy(); icon.destroy(); label.destroy(); },
+          });
+        });
+      },
+    });
+  }
+
   private collectItem(item: Item): void {
     const ctx = this.ctx;
     const { x, y } = item.pos;
     item.collected = true;
     ctx.sounds.playPickup();
     ctx.spawnParticles(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, 0xe06cf0, 10, 350);
+    this.showPickupSplash(item);
     if (item.kind === "potion_hp") {
       if (ctx.progress.potions >= MAX_POTIONS) {
         ctx.log.push("Você já carrega o máximo de poções.", "info");

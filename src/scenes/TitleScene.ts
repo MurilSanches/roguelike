@@ -42,10 +42,11 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     const menuItems = [
-      { text: "[H]  High Scores", color: TEXT_COLOR.GOLD,   key: Phaser.Input.Keyboard.KeyCodes.H, scene: "HighScoresScene"   },
-      { text: "[U]  Melhorias",   color: TEXT_COLOR.GOLD,   key: Phaser.Input.Keyboard.KeyCodes.U, scene: "UpgradeShopScene"  },
-      { text: "[O]  Opções",      color: TEXT_COLOR.GREEN,  key: Phaser.Input.Keyboard.KeyCodes.O, scene: "OptionsScene"      },
-      { text: "[C]  Créditos",    color: TEXT_COLOR.PURPLE, key: Phaser.Input.Keyboard.KeyCodes.C, scene: "CreditsScene"      },
+      { text: "[H]  High Scores", color: TEXT_COLOR.GOLD,   key: Phaser.Input.Keyboard.KeyCodes.H, scene: "HighScoresScene"    },
+      { text: "[U]  Melhorias",   color: TEXT_COLOR.GOLD,   key: Phaser.Input.Keyboard.KeyCodes.U, scene: "UpgradeShopScene"   },
+      { text: "[A]  Conquistas",  color: TEXT_COLOR.GOLD,   key: Phaser.Input.Keyboard.KeyCodes.A, scene: "AchievementsScene"  },
+      { text: "[O]  Opções",      color: TEXT_COLOR.GREEN,  key: Phaser.Input.Keyboard.KeyCodes.O, scene: "OptionsScene"       },
+      { text: "[C]  Créditos",    color: TEXT_COLOR.PURPLE, key: Phaser.Input.Keyboard.KeyCodes.C, scene: "CreditsScene"       },
     ];
     menuItems.forEach(({ text, color, key, scene }, i) => {
       const t = this.add.text(cx, cy + 55 + i * 26, text, {

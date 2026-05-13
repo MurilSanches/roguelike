@@ -106,6 +106,36 @@ export type Action =
   | { kind: "tsunami"; dir: Vec2 }
   | { kind: "void_wave"; dir: Vec2 }
   | { kind: "abyssal_pull" }
-  | { kind: "tidal_apocalypse" };
+  | { kind: "tidal_apocalypse" }
+  // ── fase 24: bioma nórdico — inimigos ────────────────────────────────────
+  | { kind: "shield_bash"; target: Vec2 }        // viking: knockback + stun
+  | { kind: "frenzy_strike"; target: Vec2 }      // viking: double hit when below 40% hp
+  | { kind: "spear_throw"; target: Vec2 }        // valkyrie: ranged 2-tile
+  | { kind: "ice_slam"; radius: number }          // ice_jotun: aoe melee
+  | { kind: "pack_howl" }                        // fenrir_wolf: atk buff nearby wolves
+  // ── fase 24: bioma nórdico — bosses ──────────────────────────────────────
+  // midgard_serpente
+  | { kind: "serpent_wave"; dir: Vec2 }
+  | { kind: "serpent_coil" }
+  | { kind: "poison_border" }
+  | { kind: "venom_storm"; radius: number }
+  | { kind: "serpent_tail"; target: Vec2 }
+  // thor
+  | { kind: "hammer_throw"; target: Vec2 }
+  | { kind: "lightning_strike"; target: Vec2 }
+  | { kind: "chain_lightning"; target: Vec2 }
+  | { kind: "summon_valkyries" }
+  | { kind: "storm_form" }
+  | { kind: "mjolnir_spin"; radius: number }
+  // loki
+  | { kind: "spawn_loki_clones" }
+  | { kind: "loki_swap" }
+  | { kind: "control_hex" }
+  | { kind: "illusion_attack"; target: Vec2 }
+  | { kind: "chaos_field"; radius: number }
+  | { kind: "true_form" }
+  // ── fase 27: shadow-exclusive actions ─────────────────────────────────────
+  | { kind: "shadow_teleport" }              // Lich Shadow: instant blink, no telegraph
+  | { kind: "double_breath"; target: Vec2 }; // Dragon Shadow: two consecutive breaths
 
 export const ACTION_WAIT: Action = { kind: "wait" };

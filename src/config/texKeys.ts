@@ -2,6 +2,7 @@ export const TEX = {
   WALL:     "tile_wall",
   FLOOR:    "tile_floor",
   EXIT:     "tile_exit",
+  DOOR:     "tile_door",
   WALL_GOBLIN_CAVE:  "tile_wall_goblin_cave",
   FLOOR_GOBLIN_CAVE: "tile_floor_goblin_cave",
   WALL_CATACOMBS:    "tile_wall_catacombs",
@@ -73,6 +74,7 @@ export const TEX = {
   RELIC_RESURRECTION_AMULET: "item_relic_resurrection_amulet",
   // ── Portal prop ───────────────────────────────────────────────────────────
   PORTAL:        "prop_portal",
+  FORGE:         "prop_forge",
   // ── NPCs ──────────────────────────────────────────────────────────────────
   NPC_MERCHANT:          "npc_merchant",
   NPC_BLACKSMITH:        "npc_blacksmith",
@@ -99,10 +101,28 @@ export const TEX = {
   NPC_LEAF_RANGER:       "npc_leaf_ranger",
   NPC_GROUND_MONK:       "npc_ground_monk",
   NPC_METAL_BLADEKEEPER: "npc_metal_bladekeeper",
+  // ── Nordic enemies ─────────────────────────────────────────────────────────
+  VIKING:            "entity_viking",
+  VALKYRIE:          "entity_valkyrie",
+  ICE_JOTUN:         "entity_ice_jotun",
+  UNDEAD_BERSERKER:  "entity_undead_berserker",
+  FENRIR_WOLF:       "entity_fenrir_wolf",
+  MIDGARD_SERPENTE:  "entity_midgard_serpente",
+  THOR:              "entity_thor",
+  LOKI:              "entity_loki",
+  // ── Fase 26 props ─────────────────────────────────────────────────────────
+  CURSED_ALTAR:      "prop_cursed_altar",
+  BLOOD_PORTAL_PROP: "prop_blood_portal",
+  FLEEING_MERCHANT:  "prop_fleeing_merchant",
   // ── Quest items ────────────────────────────────────────────────────────────
   QUEST_CROWN:      "item_quest_crown",
   QUEST_SOUL_BLADE: "item_quest_soul_blade",
   QUEST_TOME:       "item_quest_tome",
   QUEST_WARD_RUNE:  "item_quest_ward_rune",
   QUEST_COMPASS:    "item_quest_compass",
+  // ── Phase 30: Companions ──────────────────────────────────────────────────
+  CAPTIVE_ALLY:       "prop_captive_ally",
+  COMPANION_SQUIRE:   "companion_squire",
+  COMPANION_HEALER:   "companion_healer",
+  COMPANION_ARCHER:   "companion_archer",
 } as const;

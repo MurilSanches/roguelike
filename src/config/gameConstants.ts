@@ -1,5 +1,4 @@
-import { COLOR } from "./colors";
-import type { EliteModifier, EnemyKind } from "../entities/Enemy";
+import type { EliteModifier } from "../entities/Enemy";
 
 // ── world ─────────────────────────────────────────────────────────
 export const WORLD_W = 80;
@@ -81,7 +80,13 @@ export const KUN_PHASE2_COOLDOWN_S          = 0.65;
 export const KUN_PHASE3_COOLDOWN_S          = 0.55;
 export const ORC_KING_PHASE2_COOLDOWN_S     = 0.60;
 export const ORC_KING_PHASE3_COOLDOWN_S     = 0.50;
-export const DRAGON_PHASE3_COOLDOWN_S       = 0.80;
+export const DRAGON_PHASE3_COOLDOWN_S             = 0.80;
+export const MIDGARD_SERPENTE_PHASE2_COOLDOWN_S   = 0.45;
+export const MIDGARD_SERPENTE_PHASE3_COOLDOWN_S   = 0.35;
+export const THOR_PHASE2_COOLDOWN_S               = 0.40;
+export const THOR_PHASE3_COOLDOWN_S               = 0.30;
+export const LOKI_PHASE2_COOLDOWN_S               = 0.40;
+export const LOKI_PHASE3_COOLDOWN_S               = 0.30;
 
 // ── boss HP phase thresholds ──────────────────────────────────────
 export const BOSS_PHASE2_HP = 0.60;
@@ -156,6 +161,26 @@ export const KN_VOID_WAVE_CD       = 4;
 export const KN_ABYSSAL_PULL_CD    = 4;
 export const KN_TIDAL_APOCALYPSE_CD = 6;
 
+// ── nordic enemy/boss special CDs ────────────────────────────────
+export const NK_SHIELD_BASH_CD       = 4;
+export const NK_SPEAR_THROW_CD       = 3;
+export const NK_ICE_SLAM_CD          = 5;
+export const NK_PACK_HOWL_CD         = 6;
+export const NK_SERPENT_WAVE_CD      = 3;
+export const NK_POISON_BORDER_CD     = 4;
+export const NK_SERPENT_COIL_CD      = 5;
+export const NK_VENOM_STORM_CD       = 6;
+export const NK_HAMMER_THROW_CD      = 3;
+export const NK_CHAIN_LIGHTNING_CD   = 3;
+export const NK_SUMMON_VALKYRIES_CD  = 5;
+export const NK_STORM_FORM_CD        = 6;
+export const NK_MJOLNIR_SPIN_CD      = 4;
+export const NK_SPAWN_LOKI_CLONES_CD = 4;
+export const NK_LOKI_SWAP_CD         = 3;
+export const NK_CONTROL_HEX_CD       = 4;
+export const NK_CHAOS_FIELD_CD       = 5;
+export const NK_TRUE_FORM_CD         = 7;
+
 // ── AI ────────────────────────────────────────────────────────────
 export const AI_NOISE_DIST   = 4;
 export const AI_NOISE_CHANCE = 0.2;
@@ -176,118 +201,14 @@ export const ELITE_MODIFIER_LABEL: Record<EliteModifier, string> = {
   espinhoso:   "Espinhoso",
 };
 
-// ── enemy lookup maps ─────────────────────────────────────────────
-export const ENEMY_RECOVERY_S: Record<EnemyKind, number> = {
-  goblin:          0.35,
-  orc:             0.55,
-  troll:           0.80,
-  skeleton:        0.45,
-  archer:          0.40,
-  ghost:           0.30,
-  skeleton_triple: 0.55,
-  skeleton_reaper: 0.65,
-  necromancer:     0.50,
-  goblin_king:     0.25,
-  orc_king:        0.35,
-  troll_king:      0.50,
-  ghost_king:      0.25,
-  lich:            0.30,
-  dragon:          0.40,
-  long:            0.45,
-  fenghuang:       0.35,
-  qilin:           0.55,
-  pixiu:           0.50,
-  nine_tail_fox:   0.30,
-  nian:            0.60,
-  nine_head_bird:  0.45,
-  sun_wukong:      0.25,
-  jiangshi:        0.30,
-  kun:             0.50,
-};
-
-export const ENEMY_COOLDOWN_S: Record<EnemyKind, number> = {
-  goblin:          0.55,
-  orc:             0.80,
-  troll:           1.00,
-  skeleton:        0.65,
-  lich:            0.90,
-  dragon:          1.10,
-  archer:          0.60,
-  ghost:           0.50,
-  skeleton_triple: 0.75,
-  skeleton_reaper: 0.70,
-  necromancer:     0.85,
-  goblin_king:     0.50,
-  orc_king:        0.75,
-  troll_king:      0.90,
-  ghost_king:      0.55,
-  long:            0.70,
-  fenghuang:       0.55,
-  qilin:           0.75,
-  pixiu:           0.65,
-  nine_tail_fox:   0.50,
-  nian:            0.80,
-  nine_head_bird:  0.70,
-  sun_wukong:      0.50,
-  jiangshi:        0.55,
-  kun:             0.85,
-};
-
-export const ENEMY_SCALE_MAP: Record<EnemyKind, number> = {
-  goblin:          1.30,
-  orc:             1.50,
-  troll:           1.69,
-  skeleton:        1.30,
-  lich:            1.63,
-  dragon:          1.95,
-  archer:          1.17,
-  ghost:           1.37,
-  skeleton_triple: 1.30,
-  skeleton_reaper: 1.56,
-  necromancer:     1.43,
-  goblin_king:     1.56,
-  orc_king:        1.82,
-  troll_king:      2.08,
-  ghost_king:      1.69,
-  long:            1.43,
-  fenghuang:       1.37,
-  qilin:           1.56,
-  pixiu:           1.30,
-  nine_tail_fox:   1.24,
-  nian:            1.76,
-  nine_head_bird:  1.50,
-  sun_wukong:      1.95,
-  jiangshi:        1.82,
-  kun:             2.08,
-};
-
-export const ENEMY_PARTICLE_COLOR: Record<EnemyKind, number> = {
-  goblin:          COLOR.GOBLIN_BORDER,
-  orc:             COLOR.ORC_BORDER,
-  troll:           COLOR.TROLL_BORDER,
-  skeleton:        COLOR.SKELETON_BORDER,
-  lich:            COLOR.LICH_BORDER,
-  dragon:          COLOR.DRAGON_BORDER,
-  archer:          COLOR.ARCHER_BORDER,
-  ghost:           COLOR.GHOST_BORDER,
-  skeleton_triple: COLOR.SKELETON_TRIPLE_BORDER,
-  skeleton_reaper: COLOR.SKELETON_REAPER_BORDER,
-  necromancer:     COLOR.NECROMANCER_BORDER,
-  goblin_king:     COLOR.GOBLIN_KING_BORDER,
-  orc_king:        COLOR.ORC_KING_BORDER,
-  troll_king:      COLOR.TROLL_KING_BORDER,
-  ghost_king:      COLOR.GHOST_KING_BORDER,
-  long:            0xcc6600,
-  fenghuang:       0xff9900,
-  qilin:           0xaaccff,
-  pixiu:           0xddbb00,
-  nine_tail_fox:   0xffaa44,
-  nian:            0x4466cc,
-  nine_head_bird:  0xcc3344,
-  sun_wukong:      0xffcc00,
-  jiangshi:        0x8866bb,
-  kun:             0x2277bb,
-};
+// ── Fase 26 — Floor Events ────────────────────────────────────────────────────
+export const CURSED_ALTAR_HP_PENALTY  = 3;
+export const FLEEING_MERCHANT_ACTIONS = 3;
+export const BLESSING_SPEED_MULT      = 0.85;
+export const BLESSING_ARCANE_MULT     = 1.25;
+export const CURSE_BLOOD_BONUS        = 1;
+export const CURSE_CONFUSION_CHANCE   = 0.05;
+export const BLOOD_PORTAL_HP_FRACTION = 0.4;
 
 // ── class abilities ───────────────────────────────────────────────
 export const BERSERKER_ATK      = 4;
@@ -323,30 +244,3 @@ export const ABILITY_CD: Record<string, readonly [number, number]> = {
   bandoleiro: [8,   5],
 };
 
-export const ENEMY_LABEL: Record<EnemyKind, string> = {
-  goblin:          "goblin",
-  orc:             "orc",
-  troll:           "troll",
-  skeleton:        "esqueleto",
-  lich:            "lich",
-  dragon:          "dragão",
-  archer:          "arqueiro",
-  ghost:           "fantasma",
-  skeleton_triple: "esqueleto triplo",
-  skeleton_reaper: "ceifador",
-  necromancer:     "necromante",
-  goblin_king:     "Rei Goblin",
-  orc_king:        "Rei Orc",
-  troll_king:      "Rei Troll",
-  ghost_king:      "Rei Fantasma",
-  long:            "Lóng",
-  fenghuang:       "Fenghuang",
-  qilin:           "Qilin",
-  pixiu:           "Pixiu",
-  nine_tail_fox:   "Raposa das Nove Caudas",
-  nian:            "Nian",
-  nine_head_bird:  "Ave de Nove Cabeças",
-  sun_wukong:      "Sun Wukong",
-  jiangshi:        "Jiangshi",
-  kun:             "Kun",
-};

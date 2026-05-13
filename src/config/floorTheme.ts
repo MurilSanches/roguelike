@@ -1,7 +1,7 @@
 import cursedGroundUrl from "../assets/tilesets/cursed_ground.png?url";
 import undeadGroundUrl from "../assets/tilesets/undead_ground.png?url";
 
-export type ThemeId = "goblin_cave" | "catacombs" | "china";
+export type ThemeId = "goblin_cave" | "catacombs" | "china" | "nordic";
 
 export interface TilesheetConfig {
   url: string;
@@ -71,16 +71,30 @@ const CHINA_MYTHOLOGY: FloorTheme = {
   ambientAmps:  [0.40, 0.25, 0.15, 0.07],
 };
 
+const NORDIC: FloorTheme = {
+  id: "nordic",
+  name: "Terras Nórdicas",
+  wallFill:   0x1a2a3a,
+  wallBorder: 0x0a1a2a,
+  floorFill:   0x0c0f14,
+  floorBorder: 0x1a2030,
+  torchColor: 0x001828,
+  ambientFreqs: [65, 98, 130, 196],
+  ambientAmps:  [0.48, 0.30, 0.16, 0.07],
+};
+
 export const FLOOR_THEMES: Record<ThemeId, FloorTheme> = {
   goblin_cave: GOBLIN_CAVE,
   catacombs:   CATACOMBS,
   china:       CHINA_MYTHOLOGY,
+  nordic:      NORDIC,
 };
 
-// 15-floor cycle: depths 1-5 = cave, 6-10 = catacombs, 11-15 = china, repeats
+// 20-floor cycle: 1-5=cave, 6-10=catacombs, 11-15=china, 16-20=nordic, repeats
 export function getTheme(depth: number): FloorTheme {
-  const posInCycle = ((depth - 1) % 15) + 1;
+  const posInCycle = ((depth - 1) % 20) + 1;
   if (posInCycle <= 5)  return GOBLIN_CAVE;
   if (posInCycle <= 10) return CATACOMBS;
-  return CHINA_MYTHOLOGY;
+  if (posInCycle <= 15) return CHINA_MYTHOLOGY;
+  return NORDIC;
 }

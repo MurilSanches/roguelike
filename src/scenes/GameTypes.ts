@@ -5,6 +5,8 @@ export interface PendingAttack {
   attacker: Enemy;
   targetTiles: ReadonlyArray<{ x: number; y: number }>;
   elapsed: number;
+  /** Atraso inicial em segundos. Criador deve inicializar elapsed = -(startDelay ?? 0). */
+  startDelay?: number;
   duration: number;
   isRanged: boolean;
   kind?: "breath" | "spread" | "curse" | "charge" | "dragon_fire" | "tail_sweep" | "scythe" | "rush" | "radial" | "haunt" | "eight_dir" | "wave"
@@ -17,7 +19,12 @@ export interface PendingAttack {
       | "qi_drain" | "hop_combo" | "blood_missile" | "blood_nova"
       | "tree_smash" | "boulder_roll" | "earth_spike_floor" | "giant_stomp"
       | "wing_gust" | "claw_rake" | "inferno" | "multi_breath" | "meteor_rain"
-      | "tidal_pressure" | "deep_current" | "sea_surge" | "tsunami" | "void_wave" | "tidal_apocalypse";
+      | "tidal_pressure" | "deep_current" | "sea_surge" | "tsunami" | "void_wave" | "tidal_apocalypse"
+      // nordic
+      | "shield_bash" | "frenzy_strike" | "spear_throw" | "ice_slam"
+      | "serpent_wave" | "serpent_tail" | "serpent_coil" | "venom_storm"
+      | "hammer_throw" | "lightning_strike" | "chain_lightning" | "mjolnir_spin"
+      | "illusion_attack" | "chaos_field";
   healAttackerFlat?: number;
 }
 

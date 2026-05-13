@@ -2,8 +2,8 @@ import * as Phaser from "phaser";
 import { TILE_SIZE } from "../config/phaserConfig";
 import {
   ABILITY_CD, ARROW_TRAP_DMG, BARDO_HEAL_AMT, BERSERKER_ATK, BERSERKER_DEF_COST,
-  BERSERKER_DURATION, BLINK_DIST, BOW_RANGE, COMBO_BONUS_PER_STACK, COMBO_MAX_STACK, ENEMY_LABEL,
-  FIREBALL_DMG, IADO_RANGE, PLAYER_CRIT_BONUS_MULT, SMOKE_DURATION,
+  BERSERKER_DURATION, BLINK_DIST, BOW_RANGE, COMBO_BONUS_PER_STACK, COMBO_MAX_STACK,
+  BLESSING_ARCANE_MULT, FIREBALL_DMG, IADO_RANGE, PLAYER_CRIT_BONUS_MULT, SMOKE_DURATION,
   TAUNT_DURATION, TAUNT_RADIUS,
 } from "../config/gameConstants";
 import type { Actor } from "../entities/Actor";
@@ -133,7 +133,7 @@ export class AbilitySystem {
       enemy.gridPos.y = py;
     }
     enemy.stunTurns = 1;
-    this.ctx.log.push(`Golpe de Escudo! ${ENEMY_LABEL[enemy.kind]} empurrado e atordoado.`, "good");
+    this.ctx.log.push(`Golpe de Escudo! ${enemy.label} empurrado e atordoado.`, "good");
     this.skill1Cd = ABILITY_CD["guerreiro"]![0];
     return true;
   }
@@ -212,8 +212,10 @@ export class AbilitySystem {
         const ty = cy + dy;
         const t = this.ctx.actorAt(tx, ty);
         if (t && t !== this.ctx.player) {
+          const arcMult = this.ctx.progress.floorBlessing === "arcane" ? BLESSING_ARCANE_MULT : 1.0;
+          const dmg = Math.ceil(FIREBALL_DMG * arcMult);
           const e = t as Enemy;
-          e.stats.hp = Math.max(0, e.stats.hp - FIREBALL_DMG);
+          e.stats.hp = Math.max(0, e.stats.hp - dmg);
           if (e.isDead) this.ctx.combat.killEnemy(e);
           hits++;
         }
@@ -224,8 +226,10 @@ export class AbilitySystem {
       cy * TILE_SIZE + TILE_SIZE / 2,
       0xff4400, 20, 500,
     );
+    const arcMult2 = this.ctx.progress.floorBlessing === "arcane" ? BLESSING_ARCANE_MULT : 1.0;
+    const fireballDmg = Math.ceil(FIREBALL_DMG * arcMult2);
     this.ctx.log.push(
-      hits > 0 ? `Bola de Fogo! ${hits} inimigo(s) atingido(s) por ${FIREBALL_DMG} dano.` : "Bola de Fogo! Sem alvos.",
+      hits > 0 ? `Bola de Fogo! ${hits} inimigo(s) atingido(s) por ${fireballDmg} dano.` : "Bola de Fogo! Sem alvos.",
       hits > 0 ? "good" : "info",
     );
     this.skill1Cd = ABILITY_CD["mago"]![0];
@@ -373,7 +377,7 @@ export class AbilitySystem {
       this.arrowTraps.splice(idx, 1);
       enemy.stats.hp = Math.max(0, enemy.stats.hp - ARROW_TRAP_DMG);
       this.ctx.log.push(
-        `Armadilha de Flecha! ${ENEMY_LABEL[enemy.kind]} levou ${ARROW_TRAP_DMG} de dano.`,
+        `Armadilha de Flecha! ${enemy.label} levou ${ARROW_TRAP_DMG} de dano.`,
         "good",
       );
       if (enemy.isDead) this.ctx.combat.killEnemy(enemy);

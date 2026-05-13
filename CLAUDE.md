@@ -61,10 +61,10 @@ All randomness uses `mulberry32(seed)` → deterministic and reproducible. Floor
 
 ### Boss system
 
-9-boss cycle over 45 floors (repeating):
-- depth 5→GoblinKing, 10→GhostKing, 15→SunWukong
-- depth 20→OrcKing, 25→Lich, 30→Jiangshi
-- depth 35→TrollKing, 40→Dragon, 45→Kun
+12-boss cycle over 60 floors (repeating):
+- depth  5→GoblinKing, 10→GhostKing,  15→SunWukong,  20→MidgardSerpente
+- depth 25→OrcKing,    30→Lich,        35→Jiangshi,   40→Thor
+- depth 45→TrollKing,  50→Dragon,      55→Kun,        60→Loki  (then repeats)
 
 `spawnBoss(floor, depth, rng)` returns a boss only when `depth % 5 === 0`. Boss spawns in the **largest non-entrance room** (fixed arena added by `DungeonGenerator` when `bossRoom: true`). `Enemy` has mutable `phase`, `specialCooldown`, and `invulnerableFor` fields for boss state. Elite enemies have `elite: true` + `eliteModifier` (veloz/blindado/explosivo/regenerador/espinhoso), 12% chance at depth ≥ 3.
 

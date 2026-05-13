@@ -1,4 +1,4 @@
-import { BLOCK_ABSORB_RATIO, BLOCK_REFLECT_DMG, ENEMY_COOLDOWN_S, ROLL_DISTANCE } from "../config/gameConstants";
+import { BLOCK_ABSORB_RATIO, BLOCK_REFLECT_DMG, ROLL_DISTANCE } from "../config/gameConstants";
 import type { RelicKind } from "../entities/Item";
 import type { Action } from "../core/Action";
 import type { Actor } from "../entities/Actor";
@@ -51,6 +51,7 @@ export class PlayerActionSystem {
 
   tick(dt: number): void {
     if (this.meleeAttackLock > 0) this.meleeAttackLock -= dt;
+    if (this.ctx.player.rollInvulnerableFor > 0) this.ctx.player.rollInvulnerableFor -= dt;
   }
 
   resolve(action: Action): boolean {
@@ -102,7 +103,7 @@ export class PlayerActionSystem {
         if (this.meleeAttackLock > 0) return false;
         this.meleeAttack(target);
         ctx.onPlayerAttacked?.();
-        (target as Enemy).cooldown = ENEMY_COOLDOWN_S[(target as Enemy).kind];
+        (target as Enemy).cooldown = (target as Enemy).cooldownSec;
         return true;
       }
       const box = ctx.propsSystem.propAt(tx, ty, "box");
@@ -178,6 +179,7 @@ export class PlayerActionSystem {
     }
     ctx.setLastPlayerDir({ x: dir.x, y: dir.y });
     ctx.player.commitMove(dir.x * rollDist, dir.y * rollDist);
+    ctx.player.rollInvulnerableFor = 0.25;
     ctx.buff.rollCooldownTurns = hasWindRing
       ? ctx.buff.rollCooldownBase
       : ctx.buff.rollCooldownBase + 1;

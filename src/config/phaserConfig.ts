@@ -8,6 +8,8 @@ import { HighScoresScene } from "../scenes/HighScoresScene";
 import { OptionsScene } from "../scenes/OptionsScene";
 import { TitleScene } from "../scenes/TitleScene";
 import { UpgradeShopScene } from "../scenes/UpgradeShopScene";
+import { VictoryScene } from "../scenes/VictoryScene";
+import { AchievementsScene } from "../scenes/AchievementsScene";
 
 export const GAME_WIDTH = 800;
 export const GAME_HEIGHT = 600;
@@ -18,7 +20,7 @@ export const phaserConfig: Phaser.Types.Core.GameConfig = {
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   backgroundColor: "#0a0a0a",
-  scene: [BootScene, TitleScene, ClassSelectScene, UpgradeShopScene, GameScene, GameOverScene, HighScoresScene, OptionsScene, CreditsScene],
+  scene: [BootScene, TitleScene, ClassSelectScene, UpgradeShopScene, GameScene, GameOverScene, VictoryScene, HighScoresScene, AchievementsScene, OptionsScene, CreditsScene],
   pixelArt: true,
   roundPixels: true,
   parent: "app",

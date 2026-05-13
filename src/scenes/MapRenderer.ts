@@ -4,6 +4,7 @@ import type { FloorTheme } from "../config/floorTheme";
 import type { Enemy } from "../entities/Enemy";
 import type { Player } from "../entities/Player";
 import type { Floor } from "../world/Floor";
+import type { FloorPlan } from "../world/FloorPlan";
 import { Tile } from "../world/Tile";
 import { VIS, type VisibilityMap } from "../world/Visibility";
 
@@ -39,6 +40,8 @@ export function drawMapOverlay(
         gfx.fillStyle(wallColor, 1);
       } else if (tile === Tile.EXIT) {
         gfx.fillStyle(0xf0c864, 1);
+      } else if (tile === Tile.DOOR) {
+        gfx.fillStyle(0xc88a35, 1);
       } else {
         gfx.fillStyle(floorColor, 1);
       }
@@ -92,7 +95,9 @@ export function drawMiniMap(
       if (vis === VIS.HIDDEN) continue;
       const color = tile === Tile.EXIT && exitRevealed
         ? 0xf0c864
-        : vis === VIS.VISIBLE ? 0x777777 : 0x333333;
+        : tile === Tile.DOOR
+          ? 0xc88a35
+          : vis === VIS.VISIBLE ? 0x777777 : 0x333333;
       gfx.fillStyle(color, 1);
       gfx.fillRect(offX + tx * TILE_PX, offY + ty * TILE_PX, TILE_PX, TILE_PX);
     }
@@ -113,3 +118,65 @@ export function drawMiniMap(
     TILE_PX + 2,
   );
 }
+
+export function drawFloorPlanOverlay(
+  gfx: Phaser.GameObjects.Graphics,
+  plan: FloorPlan,
+  theme?: FloorTheme,
+): void {
+  gfx.clear();
+  gfx.fillStyle(0x000000, 0.88);
+  gfx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  const rooms = plan.path.map(id => plan.rooms[id]!).filter(Boolean);
+  if (rooms.length === 0) return;
+
+  const minX = Math.min(...rooms.map(r => r.graphPos.x));
+  const maxX = Math.max(...rooms.map(r => r.graphPos.x));
+  const minY = Math.min(...rooms.map(r => r.graphPos.y));
+  const maxY = Math.max(...rooms.map(r => r.graphPos.y));
+  const spanX = Math.max(1, maxX - minX + 1);
+  const spanY = Math.max(1, maxY - minY + 1);
+  const step = Math.min(48, Math.max(28, Math.floor(Math.min(GAME_WIDTH / (spanX + 2), GAME_HEIGHT / (spanY + 2)))));
+  const offX = Math.floor(GAME_WIDTH / 2 - ((minX + maxX) * step) / 2);
+  const offY = Math.floor(GAME_HEIGHT / 2 - ((minY + maxY) * step) / 2);
+
+  gfx.lineStyle(3, theme?.wallBorder ?? 0x555555, 0.75);
+  for (let i = 1; i < rooms.length; i++) {
+    const a = rooms[i - 1]!;
+    const b = rooms[i]!;
+    gfx.lineBetween(
+      offX + a.graphPos.x * step,
+      offY + a.graphPos.y * step,
+      offX + b.graphPos.x * step,
+      offY + b.graphPos.y * step,
+    );
+  }
+
+  for (const room of rooms) {
+    const x = offX + room.graphPos.x * step;
+    const y = offY + room.graphPos.y * step;
+    const isCurrent = room.id === plan.currentRoomId;
+    const color = roomColor(room.kind);
+    gfx.fillStyle(color, isCurrent ? 1 : 0.78);
+    gfx.fillCircle(x, y, isCurrent ? 10 : 8);
+    gfx.lineStyle(isCurrent ? 3 : 1, isCurrent ? 0x4ea1ff : 0x111111, 1);
+    gfx.strokeCircle(x, y, isCurrent ? 11 : 8);
+  }
+}
+
+const roomColor = (kind: FloorPlan["rooms"][string]["kind"]): number => {
+  switch (kind) {
+    case "start": return 0x4ea1ff;
+    case "combat": return 0xe03c3c;
+    case "elite": return 0xff6600;
+    case "treasure": return 0xf0c864;
+    case "npc": return 0x88ddff;
+    case "merchant": return 0xf0c040;
+    case "forge": return 0xff8800;
+    case "altar": return 0xaa2244;
+    case "fountain": return 0x44aaff;
+    case "boss": return 0xcc44ff;
+    case "exit": return 0xf0c864;
+  }
+};

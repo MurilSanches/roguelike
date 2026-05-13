@@ -3,7 +3,7 @@ import { COLOR } from "../config/colors";
 import { TILE_SIZE } from "../config/phaserConfig";
 import {
   ARROW_FIRE_SPLASH, ARROW_POISON_DMG, ARROW_POISON_TURNS,
-  BOW_RANGE, ENEMY_LABEL,
+  BOW_RANGE,
 } from "../config/gameConstants";
 import type { Actor } from "../entities/Actor";
 import type { Enemy } from "../entities/Enemy";
@@ -34,18 +34,15 @@ export interface BowSystemContext {
   killEnemy: (e: Enemy) => void;
   finishPlayerTurn: (checkExit: boolean) => boolean;
   clearInput: () => void;
-  keyEsc: Phaser.Input.Keyboard.Key;
-  keyF: Phaser.Input.Keyboard.Key;
-  keyEnter: Phaser.Input.Keyboard.Key;
 }
 
 export class BowSystem {
   private readonly scene: Phaser.Scene;
   private readonly ctx: BowSystemContext;
   private readonly aimOverlay: Phaser.GameObjects.Graphics;
-  private readonly aimCursorKeys: Phaser.Types.Input.Keyboard.CursorKeys;
 
   private aimCursor = { x: 0, y: 0 };
+  private _prevLeftDown = false;
 
   aimMode = false;
   selectedArrow: "normal" | "fire" | "poison" = "normal";
@@ -55,7 +52,6 @@ export class BowSystem {
     this.scene = scene;
     this.ctx = ctx;
     this.aimOverlay = scene.add.graphics().setDepth(15);
-    this.aimCursorKeys = scene.input.keyboard!.createCursorKeys();
   }
 
   reset(): void {
@@ -71,28 +67,28 @@ export class BowSystem {
 
   enterAimMode(): void {
     this.aimMode = true;
+    this._prevLeftDown = false;
     this.aimCursor = { x: this.ctx.player.gridPos.x, y: this.ctx.player.gridPos.y };
-    this.ctx.clearInput();
   }
 
   exitAimMode(): void {
     this.aimMode = false;
+    this._prevLeftDown = false;
     this.aimOverlay.clear();
     this.ctx.clearInput();
   }
 
-  handleAimInput(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.ctx.keyEsc) || Phaser.Input.Keyboard.JustDown(this.ctx.keyF)) {
-      this.exitAimMode();
-      return;
-    }
-    if (Phaser.Input.Keyboard.JustDown(this.aimCursorKeys.left!))  this.aimCursor.x--;
-    if (Phaser.Input.Keyboard.JustDown(this.aimCursorKeys.right!)) this.aimCursor.x++;
-    if (Phaser.Input.Keyboard.JustDown(this.aimCursorKeys.up!))    this.aimCursor.y--;
-    if (Phaser.Input.Keyboard.JustDown(this.aimCursorKeys.down!))  this.aimCursor.y++;
-    if (Phaser.Input.Keyboard.JustDown(this.ctx.keyEnter)) {
+  handleMouseAim(): void {
+    const ptr = this.scene.input.mousePointer;
+    this.aimCursor = {
+      x: Math.floor(ptr.worldX / TILE_SIZE),
+      y: Math.floor(ptr.worldY / TILE_SIZE),
+    };
+    const leftDown = ptr.leftButtonDown();
+    if (leftDown && !this._prevLeftDown) {
       this.fireBowAt(this.aimCursor.x, this.aimCursor.y, true);
     }
+    this._prevLeftDown = leftDown;
   }
 
   drawAimOverlay(): void {
@@ -238,7 +234,7 @@ export class BowSystem {
   private applyPoison(enemy: Enemy): void {
     enemy.poisonTurns = ARROW_POISON_TURNS;
     enemy.poisonDmg   = ARROW_POISON_DMG;
-    this.ctx.log.push(`${ENEMY_LABEL[enemy.kind]} está envenenado!`, "combat");
+    this.ctx.log.push(`${enemy.label} está envenenado!`, "combat");
   }
 
   private fireArrowSplash(cx: number, cy: number): void {
@@ -255,7 +251,7 @@ export class BowSystem {
       const adj = this.ctx.actorAt(t.x, t.y);
       if (!adj || adj === this.ctx.player) continue;
       adj.stats.hp -= ARROW_FIRE_SPLASH;
-      this.ctx.log.push(`Fogo causa ${ARROW_FIRE_SPLASH} dano a ${ENEMY_LABEL[(adj as Enemy).kind]}.`, "combat");
+      this.ctx.log.push(`Fogo causa ${ARROW_FIRE_SPLASH} dano a ${(adj as Enemy).label}.`, "combat");
       if (adj.isDead) this.ctx.killEnemy(adj as Enemy);
     }
   }

@@ -2,6 +2,8 @@ import type { ArmorKind, ArtifactKind, BootsKind, HelmetKind, MeleeKind, RangedK
 import { CLASS_DEFS, type ClassId } from "./PlayerClass";
 import { weaponAtkBonus } from "./Item";
 import type { Quest } from "./Quest";
+import type { BlessingKind, CurseKind } from "../systems/FloorEvents";
+import type { CompanionState } from "./Companion";
 
 export type WeaponMode = "auto" | "melee" | "ranged";
 
@@ -47,6 +49,16 @@ export interface PlayerProgress {
   quests: Quest[];
   minstrelBoostKills: number;
   fairyUsed: boolean;
+  essenceMelee: number;
+  essenceRanged: number;
+  essenceArmor: number;
+  defeatedBossDepths: number[];
+  defeatedBossKinds: string[];
+  floorBlessing: BlessingKind | null;
+  floorCurse: CurseKind | null;
+  altarHpPenalty: number;
+  endless: boolean;
+  companion: CompanionState | null;
 }
 
 export const createProgress = (classId?: ClassId): PlayerProgress => {
@@ -98,6 +110,16 @@ export const createProgress = (classId?: ClassId): PlayerProgress => {
     quests: [],
     minstrelBoostKills: 0,
     fairyUsed: false,
+    essenceMelee: 0,
+    essenceRanged: 0,
+    essenceArmor: 0,
+    defeatedBossDepths: [],
+    defeatedBossKinds: [],
+    floorBlessing: null,
+    floorCurse: null,
+    altarHpPenalty: 0,
+    endless: false,
+    companion: null,
   };
 };
 

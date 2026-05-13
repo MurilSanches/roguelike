@@ -4,7 +4,6 @@ import { COLOR } from "../config/colors";
 import {
   ATTACK_TELEGRAPH_S,
   DRAGON_ARENA_WAVE_GAP_S, DRAGON_ARENA_WAVE_TELEGRAPH_S,
-  ENEMY_COOLDOWN_S, ENEMY_LABEL,
   LICH_SPREAD_RANGE, LICH_SPREAD_TELEGRAPH_S,
   GK_ROCK_THROW_CD,
   GHOST_SOUL_DRAIN_CD, GHOST_WAIL_AOE_CD, GHOST_BANSHEE_CD,
@@ -15,6 +14,13 @@ import {
   TK_TREE_SMASH_CD, TK_EARTHQUAKE_CD, TK_BOULDER_ROLL_CD, TK_WAR_CRY_CD, TK_EARTH_SPIKE_CD, TK_GIANT_STOMP_CD,
   DR_WING_GUST_CD, DR_CLAW_RAKE_CD, DR_INFERNO_CD, DR_ROAR_CD, DR_MULTI_CD, DR_METEOR_CD,
   KN_TIDAL_PRESSURE_CD, KN_DEEP_CURRENT_CD, KN_TSUNAMI_CD, KN_VOID_WAVE_CD, KN_ABYSSAL_PULL_CD, KN_TIDAL_APOCALYPSE_CD,
+  NK_SHIELD_BASH_CD, NK_SPEAR_THROW_CD, NK_ICE_SLAM_CD, NK_PACK_HOWL_CD,
+  NK_SERPENT_WAVE_CD, NK_POISON_BORDER_CD, NK_SERPENT_COIL_CD, NK_VENOM_STORM_CD,
+  NK_HAMMER_THROW_CD, NK_CHAIN_LIGHTNING_CD, NK_SUMMON_VALKYRIES_CD,
+  NK_STORM_FORM_CD, NK_MJOLNIR_SPIN_CD,
+  NK_SPAWN_LOKI_CLONES_CD, NK_LOKI_SWAP_CD, NK_CONTROL_HEX_CD,
+  NK_CHAOS_FIELD_CD, NK_TRUE_FORM_CD,
+  LICH_HEX_TURNS,
 } from "../config/gameConstants";
 import { Enemy, ENEMY_CONFIGS, type EnemyKind } from "../entities/Enemy";
 import { manhattan } from "../utils/math";
@@ -23,7 +29,7 @@ import type { EnemyAIContext } from "./EnemyAI";
 import {
   buildArcTiles, buildSquareTiles, buildBounceLineTiles, buildParallelLinesTiles,
   buildTsunamiTiles, buildDeathCoilTiles, buildMineFieldTiles, buildScatterTiles,
-  buildWailTiles, buildBoneSpearTiles,
+  buildWailTiles, buildBoneSpearTiles, buildWaveTiles,
 } from "../systems/AttackPatterns";
 import type { Vec2 } from "../utils/math";
 
@@ -187,7 +193,7 @@ export function resolveSummon(
   if (actives >= 10) return;
   const config = ENEMY_CONFIGS[kind];
   const minion = new Enemy(px, py, config);
-  minion.cooldown = ENEMY_COOLDOWN_S[kind];
+  minion.cooldown = ENEMY_CONFIGS[kind].cooldownSec;
   ctx.enemies.push(minion);
   const texKey = ENEMY_TEX_MAP[kind];
   const go = scene.add.image(px * TILE_SIZE + TILE_SIZE / 2, py * TILE_SIZE + TILE_SIZE / 2, texKey)
@@ -196,8 +202,8 @@ export function resolveSummon(
   ctx.entityLayer.add(go);
   ctx.enemyGOs.set(minion, go);
   scene.tweens.add({ targets: go, alpha: 1, duration: 300 });
-  const summonerLabel = ENEMY_LABEL[summoner.kind] ?? summoner.kind;
-  const minionLabel = ENEMY_LABEL[kind] ?? kind;
+  const summonerLabel = summoner.label;
+  const minionLabel = ENEMY_CONFIGS[kind].label;
   ctx.log.push(`${summonerLabel} invoca ${minionLabel}!`, "death");
   ctx.sounds.playSummon();
 }
@@ -266,7 +272,7 @@ export function resolveRevive(
   if (idx >= 0) ctx.corpses.splice(idx, 1);
   const config = ENEMY_CONFIGS[enemyKind];
   const revived = new Enemy(pos.x, pos.y, config);
-  revived.cooldown = ENEMY_COOLDOWN_S[enemyKind];
+  revived.cooldown = ENEMY_CONFIGS[enemyKind].cooldownSec;
   ctx.enemies.push(revived);
   const texKey = ENEMY_TEX_MAP[enemyKind];
   const go = scene.add.image(
@@ -277,7 +283,7 @@ export function resolveRevive(
   ctx.entityLayer.add(go);
   ctx.enemyGOs.set(revived, go);
   scene.tweens.add({ targets: go, alpha: 1, duration: 400 });
-  ctx.log.push(`${ENEMY_LABEL[caster.kind]} revive um ${ENEMY_LABEL[enemyKind]}!`, "death");
+  ctx.log.push(`${caster.label} revive um ${ENEMY_CONFIGS[enemyKind].label}!`, "death");
   ctx.spawnParticles(
     pos.x * TILE_SIZE + TILE_SIZE / 2,
     pos.y * TILE_SIZE + TILE_SIZE / 2,
@@ -401,7 +407,7 @@ export function resolveClone72(source: Enemy, ctx: EnemyAIContext, scene: Phaser
     const x = source.gridPos.x + dx;
     const y = source.gridPos.y + dy;
     if (!ctx.floor.isWalkable(x, y) || ctx.actorAt(x, y)) continue;
-    const clone = new Enemy(x, y, { kind: "sun_wukong", stats: { hp: 1, maxHp: 1, attack: source.stats.attack, defense: 0 }, sightRange: 0, xpValue: 0, moveSpeed: 11 });
+    const clone = new Enemy(x, y, { ...ENEMY_CONFIGS["sun_wukong"], stats: { hp: 1, maxHp: 1, attack: source.stats.attack, defense: 0 }, sightRange: 0, xpValue: 0 });
     clone.isClone = true;
     ctx.enemies.push(clone);
     const go = scene.add.image(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, ENEMY_TEX_MAP[source.kind]).setOrigin(0.5).setAlpha(0.5);
@@ -801,6 +807,240 @@ export function resolveTidalApocalypse(caster: Enemy, ctx: EnemyAIContext): void
   ctx.log.push("APOCALIPSE TIDAL! 80% do campo em perigo!", "death");
 }
 
+// ── nordic enemies ────────────────────────────────────────────────
+
+export function resolveShieldBash(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: false, kind: "shield_bash",
+  });
+  caster.specialCooldown = NK_SHIELD_BASH_CD;
+  ctx.log.push("Viking golpeia com o escudo!", "death");
+}
+
+export function resolveFrenzyStrike(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S * 0.6, isRanged: false, kind: "frenzy_strike",
+  });
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: false, kind: "frenzy_strike",
+  });
+  caster.specialCooldown = NK_SHIELD_BASH_CD;
+  ctx.log.push("Viking entra em frenesi!", "death");
+}
+
+export function resolveSpearThrow(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: true, kind: "spear_throw",
+  });
+  caster.specialCooldown = NK_SPEAR_THROW_CD;
+}
+
+export function resolveIceSlam(caster: Enemy, radius: number, ctx: EnemyAIContext): void {
+  const tiles = buildSquareTiles(caster.gridPos, radius, (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: tiles, elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S * 1.5, isRanged: false, kind: "ice_slam",
+  });
+  caster.specialCooldown = NK_ICE_SLAM_CD;
+  ctx.log.push("Jotun de Gelo ergue os punhos!", "death");
+}
+
+export function resolvePackHowl(caster: Enemy, ctx: EnemyAIContext): void {
+  const wolves = ctx.enemies.filter(
+    e => !e.isDead && e.kind === "fenrir_wolf" && e !== caster &&
+    manhattan(e.gridPos, caster.gridPos) <= 3,
+  );
+  for (const w of wolves) w.stats.attack += 1;
+  caster.specialCooldown = NK_PACK_HOWL_CD;
+  ctx.log.push("Os lobos uivam em conjunto!", "death");
+}
+
+// ── midgard serpente ──────────────────────────────────────────────
+
+export function resolveSerpentWave(caster: Enemy, dir: Vec2, ctx: EnemyAIContext): void {
+  const tiles = buildWaveTiles(caster.gridPos, dir, (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: tiles, elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: true, kind: "serpent_wave",
+  });
+  caster.specialCooldown = NK_SERPENT_WAVE_CD;
+}
+
+export function resolvePoisonBorder(caster: Enemy, ctx: EnemyAIContext): void {
+  caster.serpentPoisonActive = true;
+  caster.specialCooldown = NK_POISON_BORDER_CD;
+  ctx.log.push("Veneno envolve a arena!", "death");
+}
+
+export function resolveSerpentTail(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: false, kind: "serpent_tail",
+  });
+  ctx.applyPlayerKnockback(
+    Math.sign(target.x - caster.gridPos.x),
+    Math.sign(target.y - caster.gridPos.y),
+  );
+  caster.specialCooldown = NK_SERPENT_WAVE_CD;
+}
+
+export function resolveSerpentCoil(caster: Enemy, ctx: EnemyAIContext): void {
+  const tiles = buildSquareTiles(caster.gridPos, 1, (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: tiles, elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S * 1.2, isRanged: false, kind: "serpent_coil",
+  });
+  caster.specialCooldown = NK_SERPENT_COIL_CD;
+  ctx.log.push("A Serpente enrola a arena!", "death");
+}
+
+export function resolveVenomStorm(caster: Enemy, radius: number, ctx: EnemyAIContext): void {
+  const tiles = buildSquareTiles(caster.gridPos, radius, (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: tiles, elapsed: 0,
+    duration: 1.4, isRanged: true, kind: "venom_storm",
+  });
+  caster.specialCooldown = NK_VENOM_STORM_CD;
+  ctx.log.push("Tempestade de veneno!", "death");
+}
+
+// ── thor ──────────────────────────────────────────────────────────
+
+export function resolveHammerThrow(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  const dx = Math.sign(target.x - caster.gridPos.x) || 1;
+  const dy = Math.sign(target.y - caster.gridPos.y);
+  const tiles = buildBoneSpearTiles(caster.gridPos, { x: dx, y: dy }, 6,
+    (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target, ...tiles], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: true, kind: "hammer_throw",
+  });
+  caster.specialCooldown = NK_HAMMER_THROW_CD;
+}
+
+export function resolveLightningStrike(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S * 0.8, isRanged: true, kind: "lightning_strike",
+  });
+  caster.specialCooldown = NK_HAMMER_THROW_CD;
+}
+
+export function resolveChainLightning(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  const primary = [target];
+  const secondary = ctx.enemies
+    .filter(e => !e.isDead && e !== caster &&
+      manhattan(e.gridPos, target) <= 2)
+    .slice(0, 2)
+    .map(e => ({ x: e.gridPos.x, y: e.gridPos.y }));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [...primary, ...secondary], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: true, kind: "chain_lightning",
+  });
+  caster.specialCooldown = NK_CHAIN_LIGHTNING_CD;
+  ctx.log.push("Raio encadeado!", "death");
+}
+
+export function resolveSummonValkyries(caster: Enemy, ctx: EnemyAIContext, scene: Phaser.Scene): void {
+  for (let i = 0; i < 2; i++) {
+    const pos = nearbyFreeForSummon(caster.gridPos.x, caster.gridPos.y, ctx);
+    if (pos) resolveSummon(caster, pos.x, pos.y, ctx, scene, "valkyrie");
+  }
+  caster.specialCooldown = NK_SUMMON_VALKYRIES_CD;
+  ctx.log.push("Thor invoca Valquírias!", "death");
+}
+
+export function resolveStormForm(caster: Enemy, ctx: EnemyAIContext): void {
+  caster.thorStormActive = true;
+  caster.specialCooldown = NK_STORM_FORM_CD;
+  ctx.log.push("Thor entra na Forma Tempestade!", "death");
+}
+
+export function resolveMjolnirSpin(caster: Enemy, radius: number, ctx: EnemyAIContext): void {
+  const tiles = buildSquareTiles(caster.gridPos, radius, (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: tiles, elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S * 1.3, isRanged: false, kind: "mjolnir_spin",
+  });
+  caster.specialCooldown = NK_MJOLNIR_SPIN_CD;
+  ctx.log.push("Mjolnir gira!", "death");
+}
+
+// ── loki ──────────────────────────────────────────────────────────
+
+export function resolveSpawnLokiClones(caster: Enemy, ctx: EnemyAIContext, scene: Phaser.Scene): void {
+  for (let i = 0; i < 2; i++) {
+    const pos = nearbyFreeForSummon(caster.gridPos.x, caster.gridPos.y, ctx);
+    if (pos) {
+      const clone = new Enemy(pos.x, pos.y, {
+        ...ENEMY_CONFIGS["loki"],
+        stats: { hp: Math.max(1, Math.round(caster.stats.maxHp / 2)), maxHp: Math.max(1, Math.round(caster.stats.maxHp / 2)), attack: caster.stats.attack, defense: 0 },
+        xpValue: 0,
+      });
+      clone.isClone = true;
+      ctx.enemies.push(clone);
+      const go = scene.add.image(pos.x * TILE_SIZE + TILE_SIZE / 2, pos.y * TILE_SIZE + TILE_SIZE / 2, ENEMY_TEX_MAP["loki"])
+        .setOrigin(0.5).setAlpha(0.6);
+      ctx.entityLayer.add(go);
+      ctx.enemyGOs.set(clone, go);
+    }
+  }
+  caster.lokiClonesSpawned = true;
+  caster.specialCooldown = NK_SPAWN_LOKI_CLONES_CD;
+  ctx.log.push("Loki invoca clones de ilusão!", "death");
+}
+
+export function resolveLokiSwap(caster: Enemy, ctx: EnemyAIContext): void {
+  const px = ctx.player.gridPos.x;
+  const py = ctx.player.gridPos.y;
+  ctx.player.gridPos.x = caster.gridPos.x;
+  ctx.player.gridPos.y = caster.gridPos.y;
+  caster.gridPos.x = px;
+  caster.gridPos.y = py;
+  caster.renderPos.x = px;
+  caster.renderPos.y = py;
+  caster.lokiSwapsUsed++;
+  caster.specialCooldown = NK_LOKI_SWAP_CD;
+  ctx.log.push("Loki troca de lugar com você!", "death");
+}
+
+export function resolveControlHex(caster: Enemy, ctx: EnemyAIContext): void {
+  ctx.applyHex(LICH_HEX_TURNS);
+  caster.specialCooldown = NK_CONTROL_HEX_CD;
+  ctx.log.push("Loki controla sua mente!", "death");
+}
+
+export function resolveIllusionAttack(caster: Enemy, target: Vec2, ctx: EnemyAIContext): void {
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: [target], elapsed: 0,
+    duration: ATTACK_TELEGRAPH_S, isRanged: true, kind: "illusion_attack",
+  });
+  caster.specialCooldown = NK_CONTROL_HEX_CD;
+}
+
+export function resolveChaosField(caster: Enemy, radius: number, ctx: EnemyAIContext, scene: Phaser.Scene): void {
+  const tiles = buildSquareTiles(caster.gridPos, radius, (x, y) => ctx.floor.isWalkable(x, y));
+  ctx.pendingAttacks.push({
+    attacker: caster, targetTiles: tiles, elapsed: 0,
+    duration: 1.2, isRanged: false, kind: "chaos_field",
+  });
+  const pos = nearbyFreeForSummon(caster.gridPos.x, caster.gridPos.y, ctx);
+  if (pos) resolveSummon(caster, pos.x, pos.y, ctx, scene, "goblin");
+  caster.specialCooldown = NK_CHAOS_FIELD_CD;
+  ctx.log.push("Campo do Caos!", "death");
+}
+
+export function resolveTrueForm(caster: Enemy, ctx: EnemyAIContext): void {
+  const heal = Math.round(caster.stats.maxHp * 0.15);
+  caster.stats.hp = Math.min(caster.stats.maxHp, caster.stats.hp + heal);
+  caster.specialCooldown = NK_TRUE_FORM_CD;
+  ctx.log.push(`Loki revela sua verdadeira forma! Recupera ${heal} HP.`, "death");
+}
+
 // ── nine_tail_fox ─────────────────────────────────────────────────
 
 export function resolveSpawnClones(source: Enemy, ctx: EnemyAIContext, scene: Phaser.Scene): void {
@@ -814,11 +1054,10 @@ export function resolveSpawnClones(source: Enemy, ctx: EnemyAIContext, scene: Ph
     const y = source.gridPos.y + dy;
     if (!ctx.floor.isWalkable(x, y) || ctx.actorAt(x, y)) continue;
     const clone = new Enemy(x, y, {
-      kind: "nine_tail_fox",
+      ...ENEMY_CONFIGS["nine_tail_fox"],
       stats: { hp: 1, maxHp: 1, attack: source.stats.attack, defense: 0 },
       sightRange: 0,
       xpValue: 0,
-      moveSpeed: 12,
     });
     clone.isClone = true;
     ctx.enemies.push(clone);
