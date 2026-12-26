@@ -13,8 +13,8 @@
   },
   "devDependencies": {
     "typescript": "^5.6.3",
-    "vite": "^5.4.10",
-    "vitest": "^2.1.9"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "phaser": "^3.90.0"
